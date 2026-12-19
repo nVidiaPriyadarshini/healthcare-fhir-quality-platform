@@ -16,6 +16,7 @@ def test_resource_issue_adds_metadata_and_preserves_legacy_fields():
     assert issue["severity"] == "error" and issue["message"] == "Invalid Patient.gender code"
     assert issue["rule_id"] == DIAGNOSTIC_CATALOG["invalid-gender"]["rule_id"]
     assert issue["rule_version"] == DIAGNOSTIC_CATALOG_VERSION
+    assert issue["profile_name"] == "default" and issue["profile_version"] == "1.0.0"
     assert "Patient.gender" in issue["explanation"] and issue["remediation"]
 
 
@@ -30,7 +31,7 @@ def test_representative_resource_diagnostics_are_all_catalogued():
         result = validate_resource(resource, set())
         for issue in result["issues"]:
             assert issue["code"] in DIAGNOSTIC_CATALOG
-            assert {"rule_id", "category", "rule_version", "explanation", "remediation"}.issubset(issue)
+            assert {"rule_id", "category", "rule_version", "profile_name", "profile_version", "explanation", "remediation"}.issubset(issue)
 
 
 def test_bundle_and_entry_diagnostics_include_explainability():
