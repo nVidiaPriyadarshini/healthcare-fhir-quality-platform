@@ -4,12 +4,56 @@ from typing import Any
 SUPPORTED_TYPES = {"Patient", "Observation", "Encounter"}
 SUBJECT_TARGET_TYPES = {"Observation": {"Patient"}, "Encounter": {"Patient"}}
 UCUM_SYSTEM = "http://unitsofmeasure.org"
+LOINC_SYSTEM = "http://loinc.org"
 
-# Reviewed starter mappings: (coding system URI, code) -> expected UCUM code.
-# Extend this registry only with terminology/domain review.
-OBSERVATION_CODE_UNIT_RULES: dict[tuple[str, str], str] = {
-    ("http://loinc.org", "8867-4"): "/min",  # Heart rate
+# Local, reviewed starter registry. Add entries only after terminology/domain review.
+# Keys are (system URI, code); values describe the code and its expected UCUM unit.
+OBSERVATION_TERMINOLOGY_REGISTRY: dict[tuple[str, str], dict[str, str]] = {
+    (LOINC_SYSTEM, "8867-4"): {"display": "Heart rate", "ucum_unit": "/min"},
 }
+KNOWN_OBSERVATION_CODE_SYSTEMS = {LOINC_SYSTEM}
+
+
+def _observation_terminology_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
+    code_concept = resource.get("code")
+    if not isinstance(code_concept, dict):
+        return []
+    codings = code_concept.get("coding")
+    if not isinstance(codings, list):
+        return []
+
+    issues: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for coding in codings:
+        if not isinstance(coding, dict):
+            continue
+        system, code = coding.get("system"), coding.get("code")
+        if not isinstance(system, str) or not system or not isinstance(code, str) or not code:
+            issues.append({
+                "severity": "warning",
+                "code": "incomplete-observation-coding",
+                "message": "Observation.code.coding should include both system and code for local terminology checks",
+            })
+            continue
+        key = (system, code)
+        if key in seen:
+            continue
+        seen.add(key)
+        if key in OBSERVATION_TERMINOLOGY_REGISTRY:
+            continue
+        if system in KNOWN_OBSERVATION_CODE_SYSTEMS:
+            issues.append({
+                "severity": "warning",
+                "code": "unknown-observation-code",
+                "message": f"Code {code} is not present in this platform's local registry for {system}; no validity conclusion is made",
+            })
+        else:
+            issues.append({
+                "severity": "warning",
+                "code": "unknown-observation-code-system",
+                "message": f"Coding system {system} is not covered by this platform's local registry; no validity conclusion is made",
+            })
+    return issues
 
 
 def _observation_unit_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
@@ -19,10 +63,10 @@ def _observation_unit_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
         return []
 
     expected_units = {
-        OBSERVATION_CODE_UNIT_RULES[(coding.get("system"), coding.get("code"))]
+        OBSERVATION_TERMINOLOGY_REGISTRY[(coding.get("system"), coding.get("code"))]["ucum_unit"]
         for coding in code_concept.get("coding", [])
         if isinstance(coding, dict)
-        and (coding.get("system"), coding.get("code")) in OBSERVATION_CODE_UNIT_RULES
+        and (coding.get("system"), coding.get("code")) in OBSERVATION_TERMINOLOGY_REGISTRY
     }
     if len(expected_units) != 1:
         return []
@@ -198,6 +242,7 @@ def validate_resource(
         }:
             issues.append({"severity": "error", "code": "invalid-observation-status",
                            "message": "Invalid Observation.status code"})
+        issues.extend(_observation_terminology_issues(resource))
         issues.extend(_observation_unit_issues(resource))
         issues.extend(_observation_semantic_issues(resource))
     if kind == "Patient":

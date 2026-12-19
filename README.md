@@ -56,3 +56,10 @@ The API now supports FHIR `Bundle.type=collection` payloads containing Patient, 
 - Detailed behavior, API examples and limitations: [Bundle validation guide](docs/bundle-validation.md)
 
 Only collection Bundles are supported. Transaction and batch request processing, `fullUrl`/URN reference resolution, external reference resolution, general FHIR Reference resolution and full R4/profile validation remain out of scope. The existing single-resource endpoints remain available.
+
+
+## Version 0.6 — local terminology-aware validation
+
+The Observation quality engine now uses a small, locally maintained registry keyed by coding-system URI and code. The initial reviewed example maps LOINC heart-rate code 8867-4 to UCUM `/min`. Known code/unit mismatches, unknown codes, uncovered coding systems, and incomplete codings produce distinct advisory warnings. Unknown terminology is not automatically treated as invalid because the local registry is intentionally incomplete. The registry can be extended without changing the API or persistence architecture.
+
+See [terminology validation](docs/terminology-validation.md) for registry structure, diagnostics, synthetic tests, and limitations. This is not a terminology server, full FHIR terminology binding validation, or clinical decision support.
