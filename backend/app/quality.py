@@ -478,3 +478,62 @@ def validate_bundle(
             "score": round(sum(scores) / len(scores)) if scores else 0,
             "issues": all_issues, "entries": entry_results, "dimensions": dimensions,
             "profile": profile_info}
+
+def compare_validation_profiles(
+    resource: dict[str, Any],
+    baseline_profile: str,
+    comparison_profile: str,
+    available_references: set[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Run identical input through two profiles and classify diagnostic differences."""
+    if baseline_profile == comparison_profile:
+        raise ValueError("baseline_profile and comparison_profile must be different")
+
+    baseline = validate_resource(resource, available_references, baseline_profile)
+    comparison = validate_resource(resource, available_references, comparison_profile)
+
+    def issue_key(issue: dict[str, Any]) -> tuple[str, str]:
+        # Include message so multiple instances of one rule (for example missing fields)
+        # remain distinguishable without relying on array position.
+        return issue.get("code", ""), issue.get("message", "")
+
+    baseline_by_key = {issue_key(issue): issue for issue in baseline["issues"]}
+    comparison_by_key = {issue_key(issue): issue for issue in comparison["issues"]}
+    shared_keys = baseline_by_key.keys() & comparison_by_key.keys()
+    added_keys = comparison_by_key.keys() - baseline_by_key.keys()
+    removed_keys = baseline_by_key.keys() - comparison_by_key.keys()
+
+    dimension_deltas = {
+        key: comparison["dimensions"][key] - baseline["dimensions"][key]
+        for key in baseline["dimensions"]
+    }
+    return {
+        "resource": {
+            "resourceType": resource.get("resourceType"),
+            "id": resource.get("id"),
+        },
+        "baseline": baseline,
+        "comparison": comparison,
+        "diagnostic_changes": {
+            "unchanged": [baseline_by_key[key] for key in sorted(shared_keys)],
+            "added": [comparison_by_key[key] for key in sorted(added_keys)],
+            "removed": [baseline_by_key[key] for key in sorted(removed_keys)],
+        },
+        "score_comparison": {
+            "baseline": baseline["score"],
+            "comparison": comparison["score"],
+            "delta": comparison["score"] - baseline["score"],
+            "dimension_deltas": dimension_deltas,
+        },
+        "validity_changed": baseline["valid"] != comparison["valid"],
+        "validity": {
+            "baseline": baseline["valid"],
+            "comparison": comparison["valid"],
+        },
+        "interpretation": (
+            "The same resource was evaluated under two local rule profiles. "
+            "A score or diagnostic difference reflects rule selection, not a "
+            "clinical risk estimate or a change to the submitted resource."
+        ),
+    }
+

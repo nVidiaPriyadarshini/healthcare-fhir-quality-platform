@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .db import Base, engine, get_db
 from .models import ResourceRecord, ValidationRun
-from .quality import get_validation_profile, validate_bundle, validate_resource
+from .quality import compare_validation_profiles, get_validation_profile, validate_bundle, validate_resource
 
 
 @asynccontextmanager
@@ -61,6 +61,24 @@ def validate(payload: dict, profile: str = "default", db: Session = Depends(get_
                          issues=result["issues"], score=result["score"]))
     db.commit()
     return result
+
+
+@app.post("/api/v1/compare-profiles")
+def compare_profiles(
+    payload: dict,
+    baseline_profile: str = "structural",
+    comparison_profile: str = "default",
+    db: Session = Depends(get_db),
+):
+    """Compare two local rule profiles against the exact same submitted resource."""
+    try:
+        get_validation_profile(baseline_profile)
+        get_validation_profile(comparison_profile)
+        return compare_validation_profiles(
+            payload, baseline_profile, comparison_profile, _available_references(db)
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.post("/api/v1/validate-bundle")
