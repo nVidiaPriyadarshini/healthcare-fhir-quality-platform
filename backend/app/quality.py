@@ -1,6 +1,8 @@
+from datetime import date, datetime
 from typing import Any
 
 SUPPORTED_TYPES = {"Patient", "Observation", "Encounter"}
+SUBJECT_TARGET_TYPES = {"Observation": {"Patient"}, "Encounter": {"Patient"}}
 UCUM_SYSTEM = "http://unitsofmeasure.org"
 
 # Reviewed starter mappings: (coding system URI, code) -> expected UCUM code.
@@ -61,10 +63,103 @@ def _reference_issues(resource: dict[str, Any], available_references: set[tuple[
     if target_type not in SUPPORTED_TYPES:
         return [{"severity": "error", "code": "unsupported-reference-target",
                  "message": f"Reference target type {target_type} is not supported by this platform"}]
+    allowed_targets = SUBJECT_TARGET_TYPES.get(resource.get("resourceType"), set())
+    if target_type not in allowed_targets:
+        return [{"severity": "error", "code": "disallowed-reference-target",
+                 "message": f"{resource.get('resourceType')}.subject does not allow a {target_type} target in this platform's supported reference policy"}]
     if (target_type, target_id) not in available_references:
         return [{"severity": "error", "code": "unresolved-reference",
                  "message": f"Subject reference {reference} does not match an available resource"}]
     return []
+
+
+
+def _parse_fhir_datetime(value: Any) -> datetime | None:
+    """Parse the ISO-8601 date/time subset used by these synthetic fixtures."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _period_issues(period: Any, label: str) -> list[dict[str, str]]:
+    if period is None:
+        return []
+    if not isinstance(period, dict):
+        return [{"severity": "error", "code": "invalid-period",
+                 "message": f"{label} must be an object"}]
+    issues = []
+    start, end = period.get("start"), period.get("end")
+    parsed_start = _parse_fhir_datetime(start) if start is not None else None
+    parsed_end = _parse_fhir_datetime(end) if end is not None else None
+    if start is not None and parsed_start is None:
+        issues.append({"severity": "error", "code": "invalid-period-start",
+                       "message": f"{label}.start must be a valid ISO-8601 date/time"})
+    if end is not None and parsed_end is None:
+        issues.append({"severity": "error", "code": "invalid-period-end",
+                       "message": f"{label}.end must be a valid ISO-8601 date/time"})
+    if parsed_start is not None and parsed_end is not None:
+        try:
+            if parsed_end < parsed_start:
+                issues.append({"severity": "error", "code": "period-end-before-start",
+                               "message": f"{label}.end must not be earlier than {label}.start"})
+        except TypeError:
+            issues.append({"severity": "error", "code": "incomparable-period-timezones",
+                           "message": f"{label}.start and {label}.end must use comparable timezone representations"})
+    return issues
+
+
+def _patient_semantic_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
+    birth_date = resource.get("birthDate")
+    if birth_date is None:
+        return []
+    if not isinstance(birth_date, str):
+        return [{"severity": "error", "code": "invalid-patient-birthdate",
+                 "message": "Patient.birthDate must use YYYY-MM-DD format"}]
+    try:
+        parsed = date.fromisoformat(birth_date)
+    except ValueError:
+        return [{"severity": "error", "code": "invalid-patient-birthdate",
+                 "message": "Patient.birthDate must use a valid YYYY-MM-DD date"}]
+    if parsed > date.today():
+        return [{"severity": "error", "code": "future-patient-birthdate",
+                 "message": "Patient.birthDate must not be in the future"}]
+    return []
+
+
+def _observation_semantic_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
+    issues = _period_issues(resource.get("effectivePeriod"), "Observation.effectivePeriod")
+    has_value = any(key.startswith("value") for key in resource)
+    if resource.get("dataAbsentReason") is not None and has_value:
+        issues.append({"severity": "error", "code": "observation-value-absent-reason-conflict",
+                       "message": "Observation must not contain both dataAbsentReason and value[x]"})
+    quantity = resource.get("valueQuantity")
+    if quantity is not None:
+        if not isinstance(quantity, dict):
+            issues.append({"severity": "error", "code": "invalid-observation-quantity",
+                           "message": "Observation.valueQuantity must be an object"})
+        else:
+            value = quantity.get("value")
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+                issues.append({"severity": "error", "code": "non-numeric-observation-quantity",
+                               "message": "Observation.valueQuantity.value must be numeric"})
+            if quantity.get("code") and not quantity.get("system"):
+                issues.append({"severity": "warning", "code": "quantity-code-without-system",
+                               "message": "A Quantity code is supplied without a coding system; verify the unit semantics"})
+    return issues
+
+
+def _encounter_semantic_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
+    issues = _period_issues(resource.get("period"), "Encounter.period")
+    period = resource.get("period")
+    if resource.get("status") == "finished" and (
+        not isinstance(period, dict) or not period.get("end")
+    ):
+        issues.append({"severity": "warning", "code": "finished-encounter-without-end",
+                       "message": "Encounter.status is finished but Encounter.period.end is absent"})
+    return issues
 
 
 def validate_resource(
@@ -101,11 +196,16 @@ def validate_resource(
             issues.append({"severity": "error", "code": "invalid-observation-status",
                            "message": "Invalid Observation.status code"})
         issues.extend(_observation_unit_issues(resource))
+        issues.extend(_observation_semantic_issues(resource))
+    if kind == "Patient":
+        issues.extend(_patient_semantic_issues(resource))
     if kind == "Encounter" and resource.get("status") not in {
         "planned", "in-progress", "onleave", "finished", "cancelled", "entered-in-error"
     }:
         issues.append({"severity": "error", "code": "invalid-encounter-status",
                        "message": "Invalid Encounter.status code"})
+    if kind == "Encounter":
+        issues.extend(_encounter_semantic_issues(resource))
 
     ref = resource.get("subject")
     if ref is not None and (
@@ -123,7 +223,7 @@ def validate_resource(
     validity = max(0, 100 - errors * 25)
     consistency = 100
     if any(issue["code"] in {"invalid-reference", "invalid-local-reference",
-                             "unsupported-reference-target", "unresolved-reference"}
+                             "unsupported-reference-target", "disallowed-reference-target", "unresolved-reference", "period-end-before-start"}
            for issue in issues):
         consistency = 50
     elif any(issue["code"] == "observation-code-unit-mismatch" for issue in issues):
