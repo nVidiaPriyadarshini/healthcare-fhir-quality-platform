@@ -1,0 +1,17 @@
+{
+  "resourceType": "Observation",
+  "id": "synthetic-observation-unit-mismatch",
+  "status": "final",
+  "code": {"coding": [{
+    "system": "http://loinc.org",
+    "code": "8867-4",
+    "display": "Heart rate"
+  }]},
+  "subject": {"reference": "Patient/synthetic-patient-001"},
+  "valueQuantity": {
+    "value": 72,
+    "unit": "mg/dL",
+    "system": "http://unitsofmeasure.org",
+    "code": "mg/dL"
+  }
+}
