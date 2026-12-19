@@ -322,3 +322,12 @@ For production design, define supported implementation guides and profiles expli
 - [Architecture: HLD and LLD](architecture.md)
 - [Setup and runbook](setup.md)
 - [Project README](../README.md)
+
+## 9. Version 0.2 — Observation code/unit consistency
+
+The runtime rule engine includes an explicit starter mapping for LOINC heart rate (http://loinc.org, code 8867-4) to UCUM /min. When an Observation includes valueQuantity, the engine checks both the UCUM system URI and unit code. A mismatch or missing unit coding produces warning code observation-code-unit-mismatch; it does not by itself change valid to false. The consistency dimension is reduced to 80 for this warning.
+
+- Positive synthetic fixture: [observation.json](../backend/sample-data/observation.json).
+- Negative synthetic fixture: [observation-unit-mismatch.json](../backend/sample-data/observation-unit-mismatch.json).
+
+This is not a general UCUM parser or LOINC terminology validator. It does not convert units, infer clinical plausibility, or replace FHIR profile validation. See [Observation semantic rule](observation-semantic-rule.md).
