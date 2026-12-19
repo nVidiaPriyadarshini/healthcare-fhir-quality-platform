@@ -76,6 +76,8 @@ def test_severity_override_changes_validation_outcome(monkeypatch):
     '{"future-patient-birthdate":{"enabled":"no"}}',
     '{"future-patient-birthdate":{"severity":"critical"}}',
     '{"future-patient-birthdate":{"unexpected":true}}',
+    '{"unsupported-resource":{"enabled":false}}',
+    '{"missing-resource-id":{"severity":"warning"}}',
 ])
 def test_invalid_rule_overrides_are_rejected(raw):
     with pytest.raises(ValueError):
