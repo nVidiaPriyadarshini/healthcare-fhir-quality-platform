@@ -264,3 +264,41 @@ def test_rule_governance_endpoint_reports_invalid_operator_configuration(client,
     response = client.get("/api/v1/rules")
     assert response.status_code == 500
     assert "FHIR_RULE_OVERRIDES" in response.json()["detail"]
+
+
+def test_regression_corpus_endpoint_lists_versioned_synthetic_resources(client):
+    response = client.get("/api/v1/regression/corpus")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["corpus_version"] == "1.0.0"
+    assert result["resource_count"] == 4
+    assert all(item["id"].startswith("regression-") for item in result["resources"])
+
+
+def test_validation_regression_endpoint_returns_impact_report(client):
+    response = client.post(
+        "/api/v1/regression?baseline_profile=structural&comparison_profile=default",
+        json={},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["resource_count"] == 4
+    assert "introduced_errors" in result["impact"]
+    assert "resolved_errors" in result["impact"]
+    assert result["summary"]["regression_detected"] is True
+
+
+def test_validation_regression_endpoint_rejects_identical_profiles(client):
+    response = client.post(
+        "/api/v1/regression?baseline_profile=default&comparison_profile=default",
+        json={},
+    )
+    assert response.status_code == 400
+
+
+def test_validation_regression_endpoint_rejects_malformed_resources(client):
+    response = client.post(
+        "/api/v1/regression?baseline_profile=structural&comparison_profile=default",
+        json={"resources": []},
+    )
+    assert response.status_code == 400

@@ -95,3 +95,14 @@ See [interactive comparison dashboard](docs/interactive-comparison-dashboard.md)
 The platform exposes a read-only, versioned rule catalogue at `GET /api/v1/rules`. Trusted operators can use the `FHIR_RULE_OVERRIDES` deployment environment variable to disable selected diagnostic rules or override their severity (`warning` / `error`). Disabled diagnostics are removed before validity and score calculation; severity changes are also reflected in validity and scoring. All rules remain enabled with their existing severity when no override is supplied.
 
 See [validation rule governance](docs/validation-rule-governance.md) for configuration examples, validation behaviour, versioning expectations, and limitations. This is deployment-level configuration, not an authenticated in-app rule editor or an immutable audit/approval system.
+
+
+## Version 1.2 — validation regression and change impact
+
+A versioned synthetic regression corpus can be evaluated across two local validation profiles. The API reports newly introduced/resolved diagnostics, validity flips, and score deltas. The dashboard now includes a read-only view of the effective v1.1 rule configuration and an interactive regression-suite panel.
+
+- `GET /api/v1/regression/corpus` — corpus version and resource inventory
+- `POST /api/v1/regression?baseline_profile=structural&comparison_profile=default` — run the built-in corpus
+- [Regression and impact guide](docs/validation-regression-impact.md)
+
+This compares current profile behaviour, not historical Git commits; findings require review and score changes are not clinical risk estimates. Use synthetic data only.

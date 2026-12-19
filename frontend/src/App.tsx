@@ -4,6 +4,8 @@ type Metrics={resources:number;average_quality:number;validation_runs:number;inv
 type Resource={id:string;resourceType:string;quality_score:number;created_at:string};
 type Issue={code:string;message:string;severity?:string;rule_id?:string;category?:string;explanation?:string;remediation?:string};
 type Validation={valid:boolean;score:number;dimensions?:Record<string,number>;issues:Issue[];profile?:{name:string;version:string;description?:string;categories?:string[]}};
+type RuleConfig={configuration_version:string;catalog_version:string;override_count:number;rules:{code:string;rule_id:string;category:string;enabled:boolean;can_disable:boolean;severity_override?:string|null}[]};
+type Regression={corpus_version:string;resource_count:number;baseline_profile:string;comparison_profile:string;summary:{introduced_errors:number;resolved_errors:number;introduced_warnings:number;resolved_warnings:number;validity_flips:number;average_score_delta:number;regression_detected:boolean};impact:{introduced_errors:{resource_id:string;code:string;message:string}[];resolved_errors:{resource_id:string;code:string;message:string}[];introduced_warnings:{resource_id:string;code:string;message:string}[];resolved_warnings:{resource_id:string;code:string;message:string}[];validity_flips:{resource_id:string;baseline_valid:boolean;comparison_valid:boolean}[]};interpretation:string};
 type Comparison={
  resource:{resourceType?:string;id?:string};
  baseline:Validation;
@@ -39,7 +41,12 @@ export default function App(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [jsonError,setJsonError]=useState('');
+ const [ruleConfig,setRuleConfig]=useState<RuleConfig|null>(null);
+ const [regression,setRegression]=useState<Regression|null>(null);
+ const [regressionBusy,setRegressionBusy]=useState(false);
+ const [regressionError,setRegressionError]=useState('');
  useEffect(()=>{Promise.all([fetch(`${API}/api/v1/metrics`).then(r=>{if(!r.ok)throw Error();return r.json()}),fetch(`${API}/api/v1/resources`).then(r=>{if(!r.ok)throw Error();return r.json()})]).then(([m,rows])=>{setMetrics(m);setResources(rows);setStatus('Live API connected')}).catch(()=>setStatus('API unavailable — start the API service'))},[]);
+ useEffect(()=>{fetch(`${API}/api/v1/rules`).then(r=>{if(!r.ok)throw Error();return r.json()}).then(setRuleConfig).catch(()=>setRuleConfig(null))},[]);
  const parsed=useMemo(()=>{try{return JSON.parse(json)}catch{return null}},[json]);
  function chooseSample(name:string){setSample(name);setJson(JSON.stringify(examples[name],null,2));setResult(null);setError('');setJsonError('')}
  async function runComparison(){
@@ -55,6 +62,18 @@ export default function App(){
   }catch(e){setError(e instanceof Error?e.message:'Unable to compare profiles. Check API connectivity.')}
   finally{setBusy(false)}
  }
+ async function runRegression(){
+  setRegression(null);setRegressionError('');
+  if(baseline===comparison){setRegressionError('Choose two different validation profiles.');return}
+  setRegressionBusy(true);
+  try{
+   const response=await fetch(`${API}/api/v1/regression?baseline_profile=${encodeURIComponent(baseline)}&comparison_profile=${encodeURIComponent(comparison)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
+   const body=await response.json();
+   if(!response.ok)throw Error(body.detail||`Request failed (${response.status})`);
+   setRegression(body);
+  }catch(e){setRegressionError(e instanceof Error?e.message:'Unable to run regression suite. Check API connectivity.')}
+  finally{setRegressionBusy(false)}
+ }
  function exportReport(){
   if(!result)return;
   const blob=new Blob([JSON.stringify({generated_at:new Date().toISOString(),comparison:result},null,2)],{type:'application/json'});
@@ -69,6 +88,8 @@ export default function App(){
    {jsonError&&<p className="error">{jsonError}</p>}{error&&<p className="error">{error}</p>}
    <div className="action-row"><button onClick={runComparison} disabled={busy||baseline===comparison}>{busy?'Comparing…':'Compare validation profiles'}</button><span>Read-only · No resource is ingested or modified</span></div>
   </section>
+  <section className="panel governance-panel"><div className="panelhead"><div><h2>Validation rule governance</h2><p>Effective deployment configuration · Read-only</p></div><span>v1.1</span></div>{ruleConfig?<><div className="governance-summary"><div><small>RULE CONFIGURATION</small><strong>{ruleConfig.configuration_version}</strong></div><div><small>CATALOGUE VERSION</small><strong>{ruleConfig.catalog_version}</strong></div><div><small>ACTIVE RULES</small><strong>{ruleConfig.rules.filter(r=>r.enabled).length}/{ruleConfig.rules.length}</strong></div><div><small>OVERRIDES</small><strong>{ruleConfig.override_count}</strong></div></div><p className="governance-note">Overrides are managed through the backend FHIR_RULE_OVERRIDES deployment environment variable, not from this dashboard.</p></>:<p className="empty-inline">Rule configuration endpoint unavailable. Confirm the backend has been deployed to v1.1 or later.</p>}</section>
+  <section className="panel regression-panel"><div className="panelhead"><div><h2>Validation regression suite</h2><p>Run the synthetic corpus across the selected baseline and comparison profiles.</p></div><span>v1.2</span></div><div className="action-row"><button onClick={runRegression} disabled={regressionBusy||baseline===comparison}>{regressionBusy?'Running regression…':'Run regression suite'}</button><span>4 versioned synthetic resources · No persistence</span></div>{regressionError&&<p className="error">{regressionError}</p>}{regression&&<><div className="governance-summary"><div><small>INTRODUCED ERRORS</small><strong className={regression.summary.introduced_errors?'negative':''}>{regression.summary.introduced_errors}</strong></div><div><small>RESOLVED ERRORS</small><strong className="positive">{regression.summary.resolved_errors}</strong></div><div><small>VALIDITY FLIPS</small><strong>{regression.summary.validity_flips}</strong></div><div><small>AVERAGE SCORE DELTA</small><strong>{signed(regression.summary.average_score_delta)}</strong></div></div><p className="governance-note">{regression.interpretation}</p><div className="regression-results"><h3>Introduced errors</h3>{regression.impact.introduced_errors.length?regression.impact.introduced_errors.map((x,i)=><p key={x.resource_id+x.code+i}><b>{x.resource_id}</b> · {x.code} — {x.message}</p>):<p className="empty-inline">No newly introduced errors.</p>}<h3>Resolved errors</h3>{regression.impact.resolved_errors.length?regression.impact.resolved_errors.map((x,i)=><p key={x.resource_id+x.code+i}><b>{x.resource_id}</b> · {x.code} — {x.message}</p>):<p className="empty-inline">No resolved errors.</p>}</div></>}</section>
   {result&&<section className="results">
    <div className="results-heading"><div><p className="eyebrow">COMPARISON RESULTS</p><h2>{result.resource.resourceType||'FHIR'} · {result.resource.id||'Unidentified resource'}</h2></div><button className="secondary" onClick={exportReport}>Export JSON report ↓</button></div>
    <div className="summary-grid"><article><small>BASELINE SCORE · {baseline}</small><strong>{result.score_comparison.baseline}</strong><span className={result.validity.baseline?'valid':'invalid'}>{result.validity.baseline?'Valid':'Invalid'}</span></article><article><small>COMPARISON SCORE · {comparison}</small><strong>{result.score_comparison.comparison}</strong><span className={result.validity.comparison?'valid':'invalid'}>{result.validity.comparison?'Valid':'Invalid'}</span></article><article><small>SCORE DELTA</small><strong className={result.score_comparison.delta>=0?'positive':'negative'}>{signed(result.score_comparison.delta)}</strong><span>Comparison minus baseline</span></article><article><small>DIAGNOSTIC CHANGES</small><strong>{result.diagnostic_changes.added.length+result.diagnostic_changes.removed.length}</strong><span>{result.diagnostic_changes.added.length} added · {result.diagnostic_changes.removed.length} removed</span></article></div>
