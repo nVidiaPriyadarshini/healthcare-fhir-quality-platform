@@ -88,3 +88,10 @@ The React dashboard now provides profile selectors, editable synthetic Patient/O
 
 See [interactive comparison dashboard](docs/interactive-comparison-dashboard.md) for usage, configuration, and limitations.
 
+
+
+## Version 1.1 — validation rule governance
+
+The platform exposes a read-only, versioned rule catalogue at `GET /api/v1/rules`. Trusted operators can use the `FHIR_RULE_OVERRIDES` deployment environment variable to disable selected diagnostic rules or override their severity (`warning` / `error`). Disabled diagnostics are removed before validity and score calculation; severity changes are also reflected in validity and scoring. All rules remain enabled with their existing severity when no override is supplied.
+
+See [validation rule governance](docs/validation-rule-governance.md) for configuration examples, validation behaviour, versioning expectations, and limitations. This is deployment-level configuration, not an authenticated in-app rule editor or an immutable audit/approval system.
