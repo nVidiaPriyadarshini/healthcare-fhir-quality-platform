@@ -77,7 +77,7 @@ def validate_resource(resource: dict[str, Any]) -> dict[str, Any]:
         "planned", "in-progress", "onleave", "finished", "cancelled", "entered-in-error"
     }:
         issues.append({"severity": "error", "code": "invalid-encounter-status",
-                       "message": "Invalid Encounter.status code")
+                       "message": "Invalid Encounter.status code"})
 
     ref = resource.get("subject")
     if ref is not None and (
