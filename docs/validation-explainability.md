@@ -5,6 +5,7 @@ Every validation diagnostic retains its existing severity, code, and message fie
 - `rule_id`: stable platform-owned identifier (FHIRQ-NNN), suitable for grouping and longitudinal analysis.
 - `category`: core, references, semantics, terminology, or bundle.
 - `rule_version`: version of the local diagnostic catalog that supplied the explanation and remediation text.
+- `profile_name` and `profile_version`: the exact validation profile selected for the run.
 - `explanation`: plain-language description of what triggered the diagnostic.
 - `remediation`: suggested review or correction action; it does not modify submitted data.
 
