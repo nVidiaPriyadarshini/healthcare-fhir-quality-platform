@@ -40,7 +40,7 @@ def test_bundle_reports_unresolved_reference():
 
 
 def test_bundle_rejects_duplicate_ids():
-    result = validate_bundle(collection(patient(), observation()))
+    result = validate_bundle(collection(patient("duplicate-id"), observation(resource_id="duplicate-id"))
     assert result["valid"] is False
     assert any(issue["code"] == "duplicate-bundle-resource-id" for issue in result["issues"])
 
@@ -49,3 +49,10 @@ def test_bundle_rejects_transaction_semantics():
     result = validate_bundle({"resourceType": "Bundle", "type": "transaction", "entry": []})
     assert result["valid"] is False
     assert result["issues"][0]["code"] == "unsupported-bundle-type"
+
+
+def test_bundle_rejects_entry_without_resource_object():
+    result = validate_bundle({"resourceType": "Bundle", "type": "collection",
+                              "entry": [{"fullUrl": "urn:uuid:demo"}]})
+    assert result["valid"] is False
+    assert result["issues"][0]["code"] == "invalid-bundle-entry"
