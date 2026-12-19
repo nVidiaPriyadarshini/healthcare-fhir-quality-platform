@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .db import Base, engine, get_db
 from .models import ResourceRecord, ValidationRun
-from .quality import validate_bundle, validate_resource
+from .quality import get_validation_profile, validate_bundle, validate_resource
 
 
 @asynccontextmanager
@@ -41,13 +41,21 @@ def _available_references(db: Session) -> set[tuple[str, str]]:
     return {(resource_type, resource_id) for resource_type, resource_id in rows}
 
 
-def _bundle_result(bundle: dict, db: Session) -> dict:
-    return validate_bundle(bundle, _available_references(db))
+def _profile_or_400(profile: str) -> str:
+    try:
+        get_validation_profile(profile)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return profile
+
+
+def _bundle_result(bundle: dict, db: Session, profile: str = "default") -> dict:
+    return validate_bundle(bundle, _available_references(db), _profile_or_400(profile))
 
 
 @app.post("/api/v1/validate")
-def validate(payload: dict, db: Session = Depends(get_db)):
-    result = validate_resource(payload, _available_references(db))
+def validate(payload: dict, profile: str = "default", db: Session = Depends(get_db)):
+    result = validate_resource(payload, _available_references(db), _profile_or_400(profile))
     rid = payload.get("id") or "unidentified"
     db.add(ValidationRun(resource_id=rid, status="valid" if result["valid"] else "invalid",
                          issues=result["issues"], score=result["score"]))
@@ -56,8 +64,8 @@ def validate(payload: dict, db: Session = Depends(get_db)):
 
 
 @app.post("/api/v1/validate-bundle")
-def validate_bundle_endpoint(payload: dict, db: Session = Depends(get_db)):
-    result = _bundle_result(payload, db)
+def validate_bundle_endpoint(payload: dict, profile: str = "default", db: Session = Depends(get_db)):
+    result = _bundle_result(payload, db, profile)
     for entry in result["entries"]:
         db.add(ValidationRun(resource_id=entry.get("id") or "unidentified",
                              status="valid" if entry["valid"] else "invalid",
@@ -67,8 +75,8 @@ def validate_bundle_endpoint(payload: dict, db: Session = Depends(get_db)):
 
 
 @app.post("/api/v1/resources", status_code=201)
-def ingest(payload: dict, db: Session = Depends(get_db)):
-    result = validate_resource(payload, _available_references(db))
+def ingest(payload: dict, profile: str = "default", db: Session = Depends(get_db)):
+    result = validate_resource(payload, _available_references(db), _profile_or_400(profile))
     if not payload.get("id"):
         raise HTTPException(422, "FHIR resource id is required")
     if not result["valid"]:
@@ -89,8 +97,8 @@ def ingest(payload: dict, db: Session = Depends(get_db)):
 
 
 @app.post("/api/v1/bundles", status_code=201)
-def ingest_bundle(payload: dict, db: Session = Depends(get_db)):
-    result = _bundle_result(payload, db)
+def ingest_bundle(payload: dict, profile: str = "default", db: Session = Depends(get_db)):
+    result = _bundle_result(payload, db, profile)
     if not result["valid"]:
         raise HTTPException(422, detail={"message": "FHIR Bundle quality validation failed", **result})
 

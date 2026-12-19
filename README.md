@@ -63,3 +63,10 @@ Only collection Bundles are supported. Transaction and batch request processing,
 The Observation quality engine now uses a small, locally maintained registry keyed by coding-system URI and code. The initial reviewed example maps LOINC heart-rate code 8867-4 to UCUM `/min`. Known code/unit mismatches, unknown codes, uncovered coding systems, and incomplete codings produce distinct advisory warnings. Unknown terminology is not automatically treated as invalid because the local registry is intentionally incomplete. The registry can be extended without changing the API or persistence architecture.
 
 See [terminology validation](docs/terminology-validation.md) for registry structure, diagnostics, synthetic tests, and limitations. This is not a terminology server, full FHIR terminology binding validation, or clinical decision support.
+
+
+## Version 0.7 — versioned validation rule profiles
+
+Validation and ingestion endpoints now accept an optional `profile` query parameter: `default` (backward-compatible full starter checks), `structural`, `semantic`, or `terminology`. Every result reports the selected profile name, version, description, and enabled categories; collection Bundle entries report it too. Unknown profiles return HTTP 400. Existing behavior remains unchanged when the parameter is omitted.
+
+See [validation rule profiles](docs/validation-profiles.md) for the profile catalog, API examples, versioning approach, tests, and limitations.
