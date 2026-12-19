@@ -14,6 +14,45 @@ OBSERVATION_TERMINOLOGY_REGISTRY: dict[tuple[str, str], dict[str, str]] = {
 KNOWN_OBSERVATION_CODE_SYSTEMS = {LOINC_SYSTEM}
 
 
+# Versioned local rule profiles. Core shape/status checks always remain enabled.
+# Profile versions are explicit so clients can record exactly which rule set ran.
+VALIDATION_RULE_PROFILES: dict[str, dict[str, Any]] = {
+    "default": {
+        "version": "1.0.0",
+        "description": "Complete starter checks: core, references, semantics, and terminology.",
+        "categories": {"core", "references", "semantics", "terminology"},
+    },
+    "structural": {
+        "version": "1.0.0",
+        "description": "Core supported-resource checks and local subject-reference integrity.",
+        "categories": {"core", "references"},
+    },
+    "semantic": {
+        "version": "1.0.0",
+        "description": "Core checks, local references, and bounded resource-specific semantic checks.",
+        "categories": {"core", "references", "semantics"},
+    },
+    "terminology": {
+        "version": "1.0.0",
+        "description": "All starter checks, including local terminology and code-to-unit diagnostics.",
+        "categories": {"core", "references", "semantics", "terminology"},
+    },
+}
+
+
+def get_validation_profile(name: str) -> dict[str, Any]:
+    """Return a defensive profile description or raise ValueError for unknown names."""
+    profile = VALIDATION_RULE_PROFILES.get(name)
+    if profile is None:
+        raise ValueError(f"Unknown validation profile: {name}")
+    return {
+        "name": name,
+        "version": profile["version"],
+        "description": profile["description"],
+        "categories": sorted(profile["categories"]),
+    }
+
+
 def _observation_terminology_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
     code_concept = resource.get("code")
     if not isinstance(code_concept, dict):
@@ -212,7 +251,10 @@ def _encounter_semantic_issues(resource: dict[str, Any]) -> list[dict[str, str]]
 def validate_resource(
     resource: dict[str, Any],
     available_references: set[tuple[str, str]] | None = None,
+    profile: str = "default",
 ) -> dict[str, Any]:
+    profile_info = get_validation_profile(profile)
+    enabled = set(VALIDATION_RULE_PROFILES[profile]["categories"])
     issues = []
     kind = resource.get("resourceType")
     if kind not in SUPPORTED_TYPES:
@@ -220,7 +262,8 @@ def validate_resource(
                        "message": "resourceType must be Patient, Observation, or Encounter"})
         return {"valid": False, "score": 0, "issues": issues,
                 "dimensions": {"completeness": 0, "validity": 0,
-                               "consistency": 0, "uniqueness": 100}}
+                               "consistency": 0, "uniqueness": 100},
+                "profile": profile_info}
 
     required = {"Patient": ["name", "gender"],
                 "Observation": ["status", "code", "subject"],
@@ -242,17 +285,19 @@ def validate_resource(
         }:
             issues.append({"severity": "error", "code": "invalid-observation-status",
                            "message": "Invalid Observation.status code"})
-        issues.extend(_observation_terminology_issues(resource))
-        issues.extend(_observation_unit_issues(resource))
-        issues.extend(_observation_semantic_issues(resource))
-    if kind == "Patient":
+        if "terminology" in enabled:
+            issues.extend(_observation_terminology_issues(resource))
+            issues.extend(_observation_unit_issues(resource))
+        if "semantics" in enabled:
+            issues.extend(_observation_semantic_issues(resource))
+    if kind == "Patient" and "semantics" in enabled:
         issues.extend(_patient_semantic_issues(resource))
     if kind == "Encounter" and resource.get("status") not in {
         "planned", "in-progress", "onleave", "finished", "cancelled", "entered-in-error"
     }:
         issues.append({"severity": "error", "code": "invalid-encounter-status",
                        "message": "Invalid Encounter.status code"})
-    if kind == "Encounter":
+    if kind == "Encounter" and "semantics" in enabled:
         issues.extend(_encounter_semantic_issues(resource))
 
     ref = resource.get("subject")
@@ -262,7 +307,7 @@ def validate_resource(
         issues.append({"severity": "error", "code": "invalid-reference",
                        "message": "subject must contain a reference string"})
 
-    if available_references is not None:
+    if "references" in enabled and available_references is not None:
         issues.extend(_reference_issues(resource, available_references))
 
     errors = sum(issue["severity"] == "error" for issue in issues)
@@ -286,20 +331,24 @@ def validate_resource(
                 - warnings * 2)
     return {"valid": errors == 0, "score": score, "issues": issues,
             "dimensions": {"completeness": completeness, "validity": validity,
-                           "consistency": consistency, "uniqueness": 100}}
+                           "consistency": consistency, "uniqueness": 100},
+            "profile": profile_info}
 
 
 def validate_bundle(
     bundle: dict[str, Any],
     available_references: set[tuple[str, str]] | None = None,
+    profile: str = "default",
 ) -> dict[str, Any]:
     """Validate a bounded FHIR collection Bundle against persisted and bundled resources."""
+    profile_info = get_validation_profile(profile)
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         issue = {"severity": "error", "code": "invalid-bundle",
                  "message": "Payload resourceType must be Bundle"}
         return {"valid": False, "score": 0, "issues": [issue], "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
-                               "consistency": 0, "uniqueness": 100}}
+                               "consistency": 0, "uniqueness": 100},
+                "profile": profile_info}
     if bundle.get("type") != "collection":
         issue = {"severity": "error", "code": "unsupported-bundle-type",
                  "message": "Only Bundle.type=collection is supported; transaction and batch semantics are not implemented"}
@@ -347,7 +396,7 @@ def validate_bundle(
                       "dimensions": {"completeness": 0, "validity": 0,
                                      "consistency": 0, "uniqueness": 100}}
         else:
-            result = validate_resource(resource, bundle_references)
+            result = validate_resource(resource, bundle_references, profile)
             if not isinstance(resource.get("id"), str) or not resource.get("id"):
                 result["issues"].append({"severity": "error", "code": "missing-resource-id",
                                          "message": "Each bundled resource must have a non-empty id"})
@@ -374,4 +423,5 @@ def validate_bundle(
     }
     return {"valid": all(item["valid"] for item in entry_results),
             "score": round(sum(scores) / len(scores)) if scores else 0,
-            "issues": all_issues, "entries": entry_results, "dimensions": dimensions}
+            "issues": all_issues, "entries": entry_results, "dimensions": dimensions,
+            "profile": profile_info}
