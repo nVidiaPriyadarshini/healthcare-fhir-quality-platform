@@ -73,6 +73,7 @@ DIAGNOSTIC_CATALOG: dict[str, dict[str, str]] = {
     "empty-bundle": {"rule_id": "FHIRQ-028", "category": "bundle", "explanation": "The Bundle has no non-empty entry array.", "remediation": "Provide at least one Bundle.entry containing a resource."},
     "invalid-bundle-entry": {"rule_id": "FHIRQ-029", "category": "bundle", "explanation": "A Bundle.entry does not contain a resource object.", "remediation": "Add a resource object or remove the malformed entry."},
     "missing-resource-id": {"rule_id": "FHIRQ-030", "category": "bundle", "explanation": "A bundled resource has no non-empty id.", "remediation": "Provide a unique, non-empty resource id."},
+    "finished-encounter-without-end": {"rule_id": "FHIRQ-031", "category": "semantics", "explanation": "Encounter.status is finished but Encounter.period.end is absent.", "remediation": "Confirm whether the end time is known and populate it when supported by the source record."},
     "duplicate-bundle-resource-id": {"rule_id": "FHIRQ-031", "category": "bundle", "explanation": "A resource id occurs more than once in the Bundle.", "remediation": "Assign distinct resource ids and update references as needed."},
 }
 
@@ -400,7 +401,7 @@ def validate_bundle(
     if bundle.get("type") != "collection":
         issue = {"severity": "error", "code": "unsupported-bundle-type",
                  "message": "Only Bundle.type=collection is supported; transaction and batch semantics are not implemented"}
-        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
