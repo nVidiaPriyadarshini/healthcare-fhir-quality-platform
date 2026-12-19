@@ -105,7 +105,7 @@ def ingest_bundle(payload: dict, db: Session = Depends(get_db)):
 
     rows = [
         ResourceRecord(resource_type=entry["resourceType"], resource_id=entry["id"],
-                       payload=entry["resource"], quality_score=entry["score"])
+                       payload=payload["entry"][entry["index"]]["resource"], quality_score=entry["score"])
         for entry in result["entries"]
     ]
     db.add_all(rows)
