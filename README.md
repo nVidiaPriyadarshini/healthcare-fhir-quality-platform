@@ -37,6 +37,9 @@ The quality engine includes a small explicit code-to-unit rule registry. For con
 
 This is a narrow starter rule—not general terminology validation, clinical plausibility checking, or complete FHIR R4/profile conformance.
 
+## Version 0.3 — local cross-resource integrity
+The API now resolves local `subject.reference` values in the `ResourceType/id` form against already-ingested resources. Unresolved or malformed local references are errors and prevent ingestion; absolute HTTP(S) and URN references are not externally resolved. Ingest linked resources in dependency order (Patient before Observation). See [cross-resource integrity](docs/cross-resource-integrity.md) and the linked/orphan synthetic fixtures.
+
 ## Synthetic examples
 FHIR Patient, Observation and Encounter examples are in backend/sample-data/. Submit valid examples to POST /api/v1/resources; validate without persistence using POST /api/v1/validate. The negative unit-mismatch example is intended for validation demonstrations and should return a warning.
 

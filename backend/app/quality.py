@@ -42,7 +42,35 @@ def _observation_unit_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
     }]
 
 
-def validate_resource(resource: dict[str, Any]) -> dict[str, Any]:
+def _reference_issues(resource: dict[str, Any], available_references: set[tuple[str, str]]) -> list[dict[str, str]]:
+    """Resolve supported local subject references against already-ingested resources."""
+    subject = resource.get("subject")
+    if not isinstance(subject, dict):
+        return []
+    reference = subject.get("reference")
+    if not isinstance(reference, str) or not reference:
+        return []
+    # External/canonical references require a resolver and are deliberately not guessed.
+    if reference.startswith(("http://", "https://", "urn:")):
+        return []
+    parts = reference.split("/")
+    if len(parts) != 2 or not all(parts):
+        return [{"severity": "error", "code": "invalid-local-reference",
+                 "message": f"Unsupported local subject reference format: {reference}"}]
+    target_type, target_id = parts
+    if target_type not in SUPPORTED_TYPES:
+        return [{"severity": "error", "code": "unsupported-reference-target",
+                 "message": f"Reference target type {target_type} is not supported by this platform"}]
+    if (target_type, target_id) not in available_references:
+        return [{"severity": "error", "code": "unresolved-reference",
+                 "message": f"Subject reference {reference} does not match an ingested resource"}]
+    return []
+
+
+def validate_resource(
+    resource: dict[str, Any],
+    available_references: set[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
     issues = []
     kind = resource.get("resourceType")
     if kind not in SUPPORTED_TYPES:
@@ -86,12 +114,15 @@ def validate_resource(resource: dict[str, Any]) -> dict[str, Any]:
         issues.append({"severity": "error", "code": "invalid-reference",
                        "message": "subject must contain a reference string"})
 
+    if available_references is not None:
+        issues.extend(_reference_issues(resource, available_references))
+
     errors = sum(issue["severity"] == "error" for issue in issues)
     warnings = sum(issue["severity"] == "warning" for issue in issues)
     completeness = round(100 * (len(required) - len(missing)) / len(required))
     validity = max(0, 100 - errors * 25)
     consistency = 100
-    if any(issue["code"] == "invalid-reference" for issue in issues):
+    if any(issue["code"] in {"invalid-reference", "invalid-local-reference", "unsupported-reference-target", "unresolved-reference"} for issue in issues):
         consistency = 50
     elif any(issue["code"] == "observation-code-unit-mismatch" for issue in issues):
         consistency = 80

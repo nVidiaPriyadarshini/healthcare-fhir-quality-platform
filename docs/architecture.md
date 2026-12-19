@@ -310,3 +310,8 @@ Version 0.2 extends the existing Python quality engine with a configured code-to
 A mismatch produces an advisory warning (observation-code-unit-mismatch) and lowers the consistency dimension to 80. It does not make the resource invalid by itself and does not transform submitted data. The registry is deliberately narrow; it is not a terminology service or general clinical validation capability.
 
 See [Observation semantic rule](observation-semantic-rule.md) for behavior, fixtures, tests, and limitations.
+
+
+## 5. Version 0.3 — local reference integrity
+
+The existing quality engine accepts an optional index of persisted `(resource_type, resource_id)` pairs. The API builds this index from the existing `resources` table and supplies it to validation. Local subject references in `ResourceType/id` form are checked for existence. Unresolved, malformed, and unsupported local target references are error-severity issues; ingestion therefore returns HTTP 422. External HTTP(S) and URN references are deliberately not resolved. This is a bounded local existence check, not a general FHIR Reference resolver. See [cross-resource integrity](cross-resource-integrity.md).

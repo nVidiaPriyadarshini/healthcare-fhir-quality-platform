@@ -1,0 +1,8 @@
+{
+  "resourceType": "Observation",
+  "id": "synthetic-linked-observation-001",
+  "status": "final",
+  "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]},
+  "subject": {"reference": "Patient/synthetic-linked-patient-001"},
+  "valueQuantity": {"value": 72, "unit": "beats/min", "system": "http://unitsofmeasure.org", "code": "/min"}
+}

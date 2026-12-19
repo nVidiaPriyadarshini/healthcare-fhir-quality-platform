@@ -18,14 +18,19 @@ cors_origins=os.getenv("CORS_ORIGINS","http://localhost:5173,http://localhost:41
 app.add_middleware(CORSMiddleware,allow_origins=[origin.strip() for origin in cors_origins.split(",") if origin.strip()],allow_credentials=False,allow_methods=["*"],allow_headers=["*"])
 @app.get("/health")
 def health(): return {"status":"ok","fhir_version":"R4"}
+def _available_references(db: Session) -> set[tuple[str, str]]:
+    rows = db.execute(select(ResourceRecord.resource_type, ResourceRecord.resource_id)).all()
+    return {(resource_type, resource_id) for resource_type, resource_id in rows}
+
+
 @app.post("/api/v1/validate")
 def validate(payload:dict,db:Session=Depends(get_db)):
-    result=validate_resource(payload); rid=payload.get("id") or "unidentified"
+    result=validate_resource(payload, _available_references(db)); rid=payload.get("id") or "unidentified"
     db.add(ValidationRun(resource_id=rid,status="valid" if result["valid"] else "invalid",issues=result["issues"],score=result["score"])); db.commit()
     return result
 @app.post("/api/v1/resources",status_code=201)
 def ingest(payload:dict,db:Session=Depends(get_db)):
-    result=validate_resource(payload)
+    result=validate_resource(payload, _available_references(db))
     if not payload.get("id"): raise HTTPException(422,"FHIR resource id is required")
     if not result["valid"]: raise HTTPException(422,detail={"message":"FHIR quality validation failed",**result})
     if db.scalar(select(ResourceRecord).where(ResourceRecord.resource_id==payload["id"])): raise HTTPException(409,"Resource id already exists")
