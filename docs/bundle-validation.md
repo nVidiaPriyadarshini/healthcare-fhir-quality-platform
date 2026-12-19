@@ -60,3 +60,16 @@ This increment is not a general FHIR Bundle processor or complete FHIR R4 valida
 - FHIR StructureDefinition/profile, terminology, invariant, or clinical validation
 
 Use only fictional synthetic data. Do not submit PHI or use the platform for clinical decisions.
+
+## Version 0.5 — semantic integrity additions
+
+The Bundle and single-resource paths now share additional resource-level rules:
+
+- **Subject target policy:** within the currently supported resource set, Observation.subject and Encounter.subject must target Patient. References to another supported resource type are reported as `disallowed-reference-target`; unsupported types and unresolved IDs retain their distinct diagnostics.
+- **Patient birthDate:** if present, it must be a real `YYYY-MM-DD` calendar date and must not be in the future.
+- **Observation effectivePeriod / Encounter period:** if supplied, the period must be an object; provided start/end values must parse as ISO-8601 date/time values, and end must not precede start.
+- **Observation quantity:** a supplied `valueQuantity.value` must be numeric (booleans are not numeric). A unit code without a system is an advisory warning.
+- **Observation absent value:** `dataAbsentReason` cannot be supplied alongside any `value[x]` field.
+- **Finished Encounter:** a finished Encounter without `period.end` receives an advisory warning, not an automatic rejection.
+
+The checks are intentionally narrow and deterministic. They do not infer clinical plausibility, convert units, establish medical thresholds, resolve external references, or claim full FHIR R4/profile conformance.
