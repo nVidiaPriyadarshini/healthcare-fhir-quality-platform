@@ -327,3 +327,8 @@ Version 0.4 adds two backend endpoints without changing the frontend, ORM schema
 The implementation deliberately supports collection Bundles only. It does not implement transaction or batch HTTP semantics, request/response entries, conditional operations, `fullUrl`/URN-to-resource mapping, contained references, external reference resolution, or all legal target types for each FHIR element. The existing reference checker remains limited to `subject.reference` in `ResourceType/id` form. This is not complete FHIR R4 or profile validation.
 
 See [Bundle validation guide](bundle-validation.md) and the synthetic [collection Bundle fixture](../backend/sample-data/collection-bundle.json).
+
+
+## Version 0.5 — resource-specific and semantic integrity
+
+The shared resource validation engine now applies subject target policies and bounded semantic checks to both single resources and collection Bundle entries. Observation.subject and Encounter.subject may target Patient within the currently supported type set. Additional checks cover Patient.birthDate calendar validity/future dates, Observation.effectivePeriod and Encounter.period ordering, numeric Observation.valueQuantity values, the Observation dataAbsentReason/value[x] invariant, and a warning for finished Encounters lacking period.end. The rules are deliberately limited and are not a complete FHIR R4 or profile validator; see [semantic integrity rules](semantic-integrity.md).

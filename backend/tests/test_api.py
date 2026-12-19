@@ -152,3 +152,33 @@ def test_bundle_ingestion_rejects_ids_already_in_database(client):
         "entry": [{"resource": patient}],
     })
     assert response.status_code == 409
+
+
+def test_bundle_validation_reports_resource_specific_reference_policy(client):
+    payload = {
+        "resourceType": "Bundle", "type": "collection",
+        "entry": [
+            {"resource": {"resourceType": "Patient", "id": "policy-patient",
+                          "name": [{"family": "Synthetic"}], "gender": "unknown"}},
+            {"resource": {
+                "resourceType": "Observation", "id": "policy-observation",
+                "status": "final",
+                "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]},
+                "subject": {"reference": "Encounter/policy-encounter"},
+                "valueQuantity": {"value": 72, "unit": "beats/min",
+                                  "system": "http://unitsofmeasure.org", "code": "/min"},
+            }},
+            {"resource": {"resourceType": "Encounter", "id": "policy-encounter",
+                          "status": "finished", "class": {"code": "AMB"},
+                          "subject": {"reference": "Patient/policy-patient"},
+                          "period": {"start": "2026-12-18T11:00:00Z",
+                                     "end": "2026-12-18T10:00:00Z"}}},
+        ],
+    }
+    response = client.post("/api/v1/validate-bundle", json=payload)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["valid"] is False
+    codes = {issue["code"] for issue in result["issues"]}
+    assert "disallowed-reference-target" in codes
+    assert "period-end-before-start" in codes
