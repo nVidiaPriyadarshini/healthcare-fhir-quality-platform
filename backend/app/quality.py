@@ -463,14 +463,16 @@ def validate_bundle(
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         issue = {"severity": "error", "code": "invalid-bundle",
                  "message": "Payload resourceType must be Bundle"}
-        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
+        configured_issues = _apply_rule_configuration([issue])
+        return {"valid": False, "score": 0, "issues": _enrich_issues(configured_issues, profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
     if bundle.get("type") != "collection":
         issue = {"severity": "error", "code": "unsupported-bundle-type",
                  "message": "Only Bundle.type=collection is supported; transaction and batch semantics are not implemented"}
-        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
+        configured_issues = _apply_rule_configuration([issue])
+        return {"valid": False, "score": 0, "issues": _enrich_issues(configured_issues, profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -478,7 +480,8 @@ def validate_bundle(
     if not isinstance(raw_entries, list) or not raw_entries:
         issue = {"severity": "error", "code": "empty-bundle",
                  "message": "Bundle.entry must be a non-empty array"}
-        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+        configured_issues = _apply_rule_configuration([issue])
+        return {"valid": False, "score": 0, "issues": _enrich_issues(configured_issues, profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -524,8 +527,8 @@ def validate_bundle(
             if index in duplicate_indexes:
                 result["issues"].append({"severity": "error", "code": "duplicate-bundle-resource-id",
                                          "message": f"Resource id {resource.get('id')} occurs more than once in this Bundle"})
-            result["issues"] = _apply_rule_configuration(result["issues"])
-            if any(issue["severity"] == "error" for issue in result["issues"]):
+        result["issues"] = _apply_rule_configuration(result["issues"])
+        if any(issue["severity"] == "error" for issue in result["issues"]):
                 result["valid"] = False
                 result["dimensions"]["validity"] = max(0, result["dimensions"]["validity"] - 25)
                 result["score"] = max(0, result["score"] - 12)
