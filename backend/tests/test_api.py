@@ -12,6 +12,9 @@ def test_validate_endpoint(client):
 
 
 def test_validate_observation_unit_mismatch_is_advisory(client):
+    patient = {"resourceType": "Patient", "id": "synthetic-patient-001",
+               "name": [{"family": "Synthetic"}], "gender": "unknown"}
+    assert client.post("/api/v1/resources", json=patient).status_code == 201
     payload = {
         "resourceType": "Observation", "id": "synthetic-observation-api-001",
         "status": "final",
@@ -41,3 +44,35 @@ def test_duplicate_resource_conflicts(client):
                "name": [{"family": "Sample"}], "gender": "unknown"}
     client.post("/api/v1/resources", json=payload)
     assert client.post("/api/v1/resources", json=payload).status_code == 409
+
+
+
+def test_ingest_rejects_unresolved_subject_reference(client):
+    observation = {
+        "resourceType": "Observation", "id": "synthetic-orphan-observation",
+        "status": "final",
+        "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]},
+        "subject": {"reference": "Patient/not-ingested"},
+        "valueQuantity": {"value": 72, "unit": "beats/min",
+                          "system": "http://unitsofmeasure.org", "code": "/min"},
+    }
+    response = client.post("/api/v1/resources", json=observation)
+    assert response.status_code == 422
+    assert any(issue["code"] == "unresolved-reference"
+               for issue in response.json()["detail"]["issues"])
+
+
+def test_ingest_accepts_observation_after_referenced_patient(client):
+    patient = {"resourceType": "Patient", "id": "synthetic-linked-patient",
+               "name": [{"family": "Synthetic"}], "gender": "unknown"}
+    assert client.post("/api/v1/resources", json=patient).status_code == 201
+    observation = {
+        "resourceType": "Observation", "id": "synthetic-linked-observation",
+        "status": "final",
+        "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]},
+        "subject": {"reference": "Patient/synthetic-linked-patient"},
+        "valueQuantity": {"value": 72, "unit": "beats/min",
+                          "system": "http://unitsofmeasure.org", "code": "/min"},
+    }
+    response = client.post("/api/v1/resources", json=observation)
+    assert response.status_code == 201
