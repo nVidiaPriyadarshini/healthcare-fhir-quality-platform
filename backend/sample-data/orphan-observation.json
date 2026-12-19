@@ -1,0 +1,8 @@
+{
+  "resourceType": "Observation",
+  "id": "synthetic-orphan-observation-001",
+  "status": "final",
+  "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4", "display": "Heart rate"}]},
+  "subject": {"reference": "Patient/synthetic-patient-not-ingested"},
+  "valueQuantity": {"value": 72, "unit": "beats/min", "system": "http://unitsofmeasure.org", "code": "/min"}
+}
