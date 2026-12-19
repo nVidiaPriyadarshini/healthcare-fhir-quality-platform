@@ -118,6 +118,9 @@ def _patient_semantic_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
     if not isinstance(birth_date, str):
         return [{"severity": "error", "code": "invalid-patient-birthdate",
                  "message": "Patient.birthDate must use YYYY-MM-DD format"}]
+    if len(birth_date) != 10 or birth_date[4:5] != "-" or birth_date[7:8] != "-":
+        return [{"severity": "error", "code": "invalid-patient-birthdate",
+                 "message": "Patient.birthDate must use YYYY-MM-DD format"}]
     try:
         parsed = date.fromisoformat(birth_date)
     except ValueError:
@@ -222,9 +225,15 @@ def validate_resource(
     completeness = round(100 * (len(required) - len(missing)) / len(required))
     validity = max(0, 100 - errors * 25)
     consistency = 100
-    if any(issue["code"] in {"invalid-reference", "invalid-local-reference",
-                             "unsupported-reference-target", "disallowed-reference-target", "unresolved-reference", "period-end-before-start"}
-           for issue in issues):
+    consistency_codes = {
+        "invalid-reference", "invalid-local-reference", "unsupported-reference-target",
+        "disallowed-reference-target", "unresolved-reference", "period-end-before-start",
+        "invalid-period", "invalid-period-start", "invalid-period-end",
+        "incomparable-period-timezones", "invalid-patient-birthdate",
+        "future-patient-birthdate", "non-numeric-observation-quantity",
+        "invalid-observation-quantity", "observation-value-absent-reason-conflict",
+    }
+    if any(issue["code"] in consistency_codes for issue in issues):
         consistency = 50
     elif any(issue["code"] == "observation-code-unit-mismatch" for issue in issues):
         consistency = 80
