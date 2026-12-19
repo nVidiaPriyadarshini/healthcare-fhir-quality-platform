@@ -377,7 +377,7 @@ def validate_resource(
         consistency = 80
     score = max(0, round(completeness * 0.3 + validity * 0.5 + consistency * 0.2)
                 - warnings * 2)
-    return {"valid": errors == 0, "score": score, "issues": _enrich_issues(issues),
+    return {"valid": errors == 0, "score": score, "issues": _enrich_issues(issues, profile_info),
             "dimensions": {"completeness": completeness, "validity": validity,
                            "consistency": consistency, "uniqueness": 100},
             "profile": profile_info}
