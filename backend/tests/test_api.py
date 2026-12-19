@@ -76,3 +76,86 @@ def test_ingest_accepts_observation_after_referenced_patient(client):
     }
     response = client.post("/api/v1/resources", json=observation)
     assert response.status_code == 201
+
+
+from app.quality import validate_bundle
+
+
+def test_validate_bundle_endpoint_resolves_forward_reference(client):
+    payload = {
+        "resourceType": "Bundle", "type": "collection",
+        "entry": [
+            {"resource": {
+                "resourceType": "Observation", "id": "bundle-validate-observation",
+                "status": "final",
+                "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]},
+                "subject": {"reference": "Patient/bundle-validate-patient"},
+                "valueQuantity": {"value": 72, "unit": "beats/min",
+                                  "system": "http://unitsofmeasure.org", "code": "/min"},
+            }},
+            {"resource": {"resourceType": "Patient", "id": "bundle-validate-patient",
+                          "name": [{"family": "Synthetic"}], "gender": "unknown"}},
+        ],
+    }
+    response = client.post("/api/v1/validate-bundle", json=payload)
+    assert response.status_code == 200
+    assert response.json()["valid"] is True
+    assert client.get("/api/v1/metrics").json()["validation_runs"] == 2
+
+
+def test_bundle_ingestion_persists_all_resources_together(client):
+    payload = {
+        "resourceType": "Bundle", "type": "collection",
+        "entry": [
+            {"resource": {"resourceType": "Patient", "id": "bundle-ingest-patient",
+                          "name": [{"family": "Synthetic"}], "gender": "unknown"}},
+            {"resource": {
+                "resourceType": "Observation", "id": "bundle-ingest-observation",
+                "status": "final",
+                "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]},
+                "subject": {"reference": "Patient/bundle-ingest-patient"},
+                "valueQuantity": {"value": 72, "unit": "beats/min",
+                                  "system": "http://unitsofmeasure.org", "code": "/min"},
+            }},
+        ],
+    }
+    response = client.post("/api/v1/bundles", json=payload)
+    assert response.status_code == 201
+    assert response.json()["resource_count"] == 2
+    assert client.get("/api/v1/metrics").json()["resources"] == 2
+
+
+def test_bundle_ingestion_is_all_or_nothing_when_one_entry_is_invalid(client):
+    payload = {
+        "resourceType": "Bundle", "type": "collection",
+        "entry": [
+            {"resource": {"resourceType": "Patient", "id": "bundle-atomic-patient",
+                          "name": [{"family": "Synthetic"}], "gender": "unknown"}},
+            {"resource": {
+                "resourceType": "Observation", "id": "bundle-atomic-observation",
+                "status": "final",
+                "code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]},
+                "subject": {"reference": "Patient/not-in-bundle"},
+                "valueQuantity": {"value": 72, "unit": "beats/min",
+                                  "system": "http://unitsofmeasure.org", "code": "/min"},
+            }},
+        ],
+    }
+    response = client.post("/api/v1/bundles", json=payload)
+    assert response.status_code == 422
+    assert client.get("/api/v1/metrics").json()["resources"] == 0
+
+
+def test_bundle_ingestion_rejects_ids_already_in_database(client):
+    patient = {"resourceType": "Patient", "id": "bundle-existing-patient",
+               "name": [{"family": "Synthetic"}], "gender": "unknown"}
+    assert client.post("/api/v1/resources", json=patient).status_code == 201
+    response = client.post("/api/v1/bundles", json=collection(patient))
+    assert response.status_code == 409
+
+
+def test_validate_bundle_function_handles_bad_entry_shape():
+    result = validate_bundle({"resourceType": "Bundle", "type": "collection",
+                              "entry": [{"fullUrl": "urn:uuid:demo"}]})
+    assert result["valid"] is False
+    assert result["issues"][0]["code"] == "invalid-bundle-entry"
