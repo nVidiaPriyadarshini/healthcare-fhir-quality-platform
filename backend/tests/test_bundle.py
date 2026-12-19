@@ -40,7 +40,7 @@ def test_bundle_reports_unresolved_reference():
 
 
 def test_bundle_rejects_duplicate_ids():
-    result = validate_bundle(collection(patient("duplicate-id"), observation(resource_id="duplicate-id"))
+    result = validate_bundle(collection(patient("duplicate-id"), observation(resource_id="duplicate-id")) )
     assert result["valid"] is False
     assert any(issue["code"] == "duplicate-bundle-resource-id" for issue in result["issues"])
 
