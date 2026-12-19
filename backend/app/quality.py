@@ -77,14 +77,14 @@ DIAGNOSTIC_CATALOG: dict[str, dict[str, str]] = {
 }
 
 
-def _enrich_issues(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _enrich_issues(issues: list[dict[str, Any]], profile_info: dict[str, Any]) -> list[dict[str, Any]]:
     """Attach rule metadata while preserving all legacy diagnostic fields."""
     enriched = []
     for issue in issues:
         metadata = DIAGNOSTIC_CATALOG.get(issue.get("code"))
         if metadata is None:
             raise ValueError(f"Diagnostic code is missing catalog metadata: {issue.get('code')}")
-        enriched.append({**issue, **metadata, "severity": issue["severity"], "rule_version": DIAGNOSTIC_CATALOG_VERSION})
+        enriched.append({**issue, **metadata, "severity": issue["severity"], "rule_version": DIAGNOSTIC_CATALOG_VERSION, "profile_name": profile_info["name"], "profile_version": profile_info["version"]})
     return enriched
 
 
@@ -308,7 +308,7 @@ def validate_resource(
     if kind not in SUPPORTED_TYPES:
         issues.append({"severity": "error", "code": "unsupported-resource",
                        "message": "resourceType must be Patient, Observation, or Encounter"})
-        return {"valid": False, "score": 0, "issues": _enrich_issues(issues),
+        return {"valid": False, "score": 0, "issues": _enrich_issues(issues, profile_info),
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -393,7 +393,7 @@ def validate_bundle(
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         issue = {"severity": "error", "code": "invalid-bundle",
                  "message": "Payload resourceType must be Bundle"}
-        return {"valid": False, "score": 0, "issues": _enrich_issues([issue]), "entries": [],
+        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -458,7 +458,7 @@ def validate_bundle(
                 result["valid"] = False
                 result["dimensions"]["validity"] = max(0, result["dimensions"]["validity"] - 25)
                 result["score"] = max(0, result["score"] - 12)
-        result["issues"] = _enrich_issues(result["issues"])
+        result["issues"] = _enrich_issues(result["issues"], profile_info)
         entry_result = {"index": index, "resourceType": entry["resourceType"],
                         "id": entry["id"], **result}
         entry_results.append(entry_result)
