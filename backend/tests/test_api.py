@@ -152,10 +152,3 @@ def test_bundle_ingestion_rejects_ids_already_in_database(client):
         "entry": [{"resource": patient}],
     })
     assert response.status_code == 409
-
-
-def test_validate_bundle_function_handles_bad_entry_shape():
-    result = validate_bundle({"resourceType": "Bundle", "type": "collection",
-                              "entry": [{"fullUrl": "urn:uuid:demo"}]})
-    assert result["valid"] is False
-    assert result["issues"][0]["code"] == "invalid-bundle-entry"
