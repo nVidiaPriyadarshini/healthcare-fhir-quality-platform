@@ -43,14 +43,14 @@ def _observation_unit_issues(resource: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _reference_issues(resource: dict[str, Any], available_references: set[tuple[str, str]]) -> list[dict[str, str]]:
-    """Resolve supported local subject references against already-ingested resources."""
+    """Resolve supported local subject references against known resources."""
     subject = resource.get("subject")
     if not isinstance(subject, dict):
         return []
     reference = subject.get("reference")
     if not isinstance(reference, str) or not reference:
         return []
-    # External/canonical references require a resolver and are deliberately not guessed.
+    # External/canonical and URN references require a resolver and are not guessed.
     if reference.startswith(("http://", "https://", "urn:")):
         return []
     parts = reference.split("/")
@@ -63,7 +63,7 @@ def _reference_issues(resource: dict[str, Any], available_references: set[tuple[
                  "message": f"Reference target type {target_type} is not supported by this platform"}]
     if (target_type, target_id) not in available_references:
         return [{"severity": "error", "code": "unresolved-reference",
-                 "message": f"Subject reference {reference} does not match an ingested resource"}]
+                 "message": f"Subject reference {reference} does not match an available resource"}]
     return []
 
 
@@ -122,7 +122,9 @@ def validate_resource(
     completeness = round(100 * (len(required) - len(missing)) / len(required))
     validity = max(0, 100 - errors * 25)
     consistency = 100
-    if any(issue["code"] in {"invalid-reference", "invalid-local-reference", "unsupported-reference-target", "unresolved-reference"} for issue in issues):
+    if any(issue["code"] in {"invalid-reference", "invalid-local-reference",
+                             "unsupported-reference-target", "unresolved-reference"}
+           for issue in issues):
         consistency = 50
     elif any(issue["code"] == "observation-code-unit-mismatch" for issue in issues):
         consistency = 80
@@ -131,3 +133,91 @@ def validate_resource(
     return {"valid": errors == 0, "score": score, "issues": issues,
             "dimensions": {"completeness": completeness, "validity": validity,
                            "consistency": consistency, "uniqueness": 100}}
+
+
+def validate_bundle(
+    bundle: dict[str, Any],
+    available_references: set[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Validate a bounded FHIR collection Bundle against persisted and bundled resources."""
+    if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
+        issue = {"severity": "error", "code": "invalid-bundle",
+                 "message": "Payload resourceType must be Bundle"}
+        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+                "dimensions": {"completeness": 0, "validity": 0,
+                               "consistency": 0, "uniqueness": 100}}
+    if bundle.get("type") != "collection":
+        issue = {"severity": "error", "code": "unsupported-bundle-type",
+                 "message": "Only Bundle.type=collection is supported; transaction and batch semantics are not implemented"}
+        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+                "dimensions": {"completeness": 0, "validity": 0,
+                               "consistency": 0, "uniqueness": 100}}
+    raw_entries = bundle.get("entry")
+    if not isinstance(raw_entries, list) or not raw_entries:
+        issue = {"severity": "error", "code": "empty-bundle",
+                 "message": "Bundle.entry must be a non-empty array"}
+        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+                "dimensions": {"completeness": 0, "validity": 0,
+                               "consistency": 0, "uniqueness": 100}}
+
+    entries = []
+    bundle_references = set(available_references or set())
+    seen_ids: set[str] = set()
+    duplicate_indexes: set[int] = set()
+    for index, entry in enumerate(raw_entries):
+        resource = entry.get("resource") if isinstance(entry, dict) else None
+        if not isinstance(resource, dict):
+            entries.append({"index": index, "resourceType": None, "id": None,
+                            "resource": None})
+            continue
+        resource_type, resource_id = resource.get("resourceType"), resource.get("id")
+        entries.append({"index": index, "resourceType": resource_type, "id": resource_id,
+                        "resource": resource})
+        if resource_type in SUPPORTED_TYPES and isinstance(resource_id, str) and resource_id:
+            bundle_references.add((resource_type, resource_id))
+        if isinstance(resource_id, str) and resource_id:
+            if resource_id in seen_ids:
+                duplicate_indexes.add(index)
+            seen_ids.add(resource_id)
+
+    entry_results = []
+    all_issues = []
+    scores = []
+    dimension_values = {"completeness": [], "validity": [], "consistency": [], "uniqueness": []}
+    for entry in entries:
+        index, resource = entry["index"], entry["resource"]
+        if resource is None:
+            result = {"valid": False, "score": 0,
+                      "issues": [{"severity": "error", "code": "invalid-bundle-entry",
+                                  "message": "Each Bundle.entry must contain a resource object"}],
+                      "dimensions": {"completeness": 0, "validity": 0,
+                                     "consistency": 0, "uniqueness": 100}}
+        else:
+            result = validate_resource(resource, bundle_references)
+            if not isinstance(resource.get("id"), str) or not resource.get("id"):
+                result["issues"].append({"severity": "error", "code": "missing-resource-id",
+                                         "message": "Each bundled resource must have a non-empty id"})
+            if index in duplicate_indexes:
+                result["issues"].append({"severity": "error", "code": "duplicate-bundle-resource-id",
+                                         "message": f"Resource id {resource.get('id')} occurs more than once in this Bundle"})
+            if any(issue["severity"] == "error" for issue in result["issues"]):
+                result["valid"] = False
+                result["dimensions"]["validity"] = max(0, result["dimensions"]["validity"] - 25)
+                result["score"] = max(0, result["score"] - 12)
+        entry_result = {"index": index, "resourceType": entry["resourceType"],
+                        "id": entry["id"], **result}
+        entry_results.append(entry_result)
+        for issue in result["issues"]:
+            all_issues.append({"entry": index, "resourceType": entry["resourceType"],
+                               "id": entry["id"], **issue})
+        scores.append(result["score"])
+        for dimension in dimension_values:
+            dimension_values[dimension].append(result["dimensions"][dimension])
+
+    dimensions = {
+        key: round(sum(values) / len(values)) if values else 0
+        for key, values in dimension_values.items()
+    }
+    return {"valid": all(item["valid"] for item in entry_results),
+            "score": round(sum(scores) / len(scores)) if scores else 0,
+            "issues": all_issues, "entries": entry_results, "dimensions": dimensions}
