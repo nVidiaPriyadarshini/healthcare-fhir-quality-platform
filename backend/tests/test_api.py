@@ -182,3 +182,28 @@ def test_bundle_validation_reports_resource_specific_reference_policy(client):
     codes = {issue["code"] for issue in result["issues"]}
     assert "disallowed-reference-target" in codes
     assert "period-end-before-start" in codes
+
+
+
+def test_validate_endpoint_accepts_named_rule_profile(client):
+    response = client.post("/api/v1/validate?profile=structural", json={
+        "resourceType": "Observation", "id": "profile-api-observation",
+        "status": "final",
+        "code": {"coding": [{"system": "http://loinc.org", "code": "99999-9"}]},
+        "subject": {"reference": "Patient/not-present"},
+        "valueQuantity": {"value": 72, "unit": "mg/dL",
+                          "system": "http://unitsofmeasure.org", "code": "mg/dL"},
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert result["profile"]["name"] == "structural"
+    assert any(issue["code"] == "unresolved-reference" for issue in result["issues"])
+    assert not any(issue["code"] == "unknown-observation-code" for issue in result["issues"])
+
+
+def test_validate_endpoint_rejects_unknown_profile(client):
+    response = client.post("/api/v1/validate?profile=does-not-exist", json={
+        "resourceType": "Patient", "name": [{"family": "Synthetic"}],
+        "gender": "unknown",
+    })
+    assert response.status_code == 400
