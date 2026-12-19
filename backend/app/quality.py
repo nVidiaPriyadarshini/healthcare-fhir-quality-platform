@@ -354,14 +354,16 @@ def validate_bundle(
                  "message": "Only Bundle.type=collection is supported; transaction and batch semantics are not implemented"}
         return {"valid": False, "score": 0, "issues": [issue], "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
-                               "consistency": 0, "uniqueness": 100}}
+                               "consistency": 0, "uniqueness": 100},
+                "profile": profile_info}
     raw_entries = bundle.get("entry")
     if not isinstance(raw_entries, list) or not raw_entries:
         issue = {"severity": "error", "code": "empty-bundle",
                  "message": "Bundle.entry must be a non-empty array"}
         return {"valid": False, "score": 0, "issues": [issue], "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
-                               "consistency": 0, "uniqueness": 100}}
+                               "consistency": 0, "uniqueness": 100},
+                "profile": profile_info}
 
     entries = []
     bundle_references = set(available_references or set())
@@ -394,7 +396,8 @@ def validate_bundle(
                       "issues": [{"severity": "error", "code": "invalid-bundle-entry",
                                   "message": "Each Bundle.entry must contain a resource object"}],
                       "dimensions": {"completeness": 0, "validity": 0,
-                                     "consistency": 0, "uniqueness": 100}}
+                                     "consistency": 0, "uniqueness": 100},
+                      "profile": profile_info}
         else:
             result = validate_resource(resource, bundle_references, profile)
             if not isinstance(resource.get("id"), str) or not resource.get("id"):
