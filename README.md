@@ -82,3 +82,9 @@ The read-only `POST /api/v1/compare-profiles` endpoint evaluates the same resour
 
 See [validation profile comparison](docs/validation-profile-comparison.md) for the API contract, example, tests, and limitations.
 
+## Version 1.0 — interactive validation comparison dashboard
+
+The React dashboard now provides profile selectors, editable synthetic Patient/Observation/Encounter examples, side-by-side diagnostic changes, validity and quality-score summaries, per-dimension deltas, and a downloadable JSON comparison report. It uses the existing read-only `POST /api/v1/compare-profiles` endpoint; no resource is ingested or modified.
+
+See [interactive comparison dashboard](docs/interactive-comparison-dashboard.md) for usage, configuration, and limitations.
+
