@@ -46,3 +46,13 @@ FHIR Patient, Observation and Encounter examples are in backend/sample-data/. Su
 See [setup documentation](docs/setup.md), [architecture](docs/architecture.md), and the [FHIR data dictionary](docs/data-dictionary.md). Starter schemas for Patient, Observation and Encounter are in schemas/fhir-r4/.
 
 **Safety and scope:** all included records are fictional. Do not use real patient data. The starter rules are not a complete HL7 FHIR R4/profile conformance validator or a certified clinical system.
+
+
+## Version 0.4 — Bundle-aware validation and ingestion
+
+The API now supports FHIR `Bundle.type=collection` payloads containing Patient, Observation and Encounter resources. `POST /api/v1/validate-bundle` validates entries together and resolves supported local `ResourceType/id` subject references against both persisted resources and resources elsewhere in the same Bundle, regardless of entry order. `POST /api/v1/bundles` persists the complete collection only after every entry passes validation; a failed Bundle is not partially ingested. Duplicate resource IDs are rejected.
+
+- Synthetic example: [collection-bundle.json](backend/sample-data/collection-bundle.json)
+- Detailed behavior, API examples and limitations: [Bundle validation guide](docs/bundle-validation.md)
+
+Only collection Bundles are supported. Transaction and batch request processing, `fullUrl`/URN reference resolution, external reference resolution, general FHIR Reference resolution and full R4/profile validation remain out of scope. The existing single-resource endpoints remain available.
