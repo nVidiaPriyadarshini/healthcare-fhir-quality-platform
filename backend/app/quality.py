@@ -83,6 +83,14 @@ DIAGNOSTIC_CATALOG: dict[str, dict[str, str]] = {
 # Example: {"future-patient-birthdate":{"enabled":false},
 #           "observation-code-unit-mismatch":{"severity":"error"}}
 RULE_CONFIGURATION_VERSION = "1.0.0"
+# Rules that protect core resource and Bundle processing invariants.
+PROTECTED_RULE_CODES = {
+    "unsupported-resource", "invalid-reference", "invalid-local-reference",
+    "unsupported-reference-target", "disallowed-reference-target",
+    "unresolved-reference", "invalid-bundle", "unsupported-bundle-type",
+    "empty-bundle", "invalid-bundle-entry", "missing-resource-id",
+    "duplicate-bundle-resource-id",
+}
 
 
 def get_rule_configuration(overrides_json: str | None = None) -> dict[str, Any]:
@@ -107,6 +115,10 @@ def get_rule_configuration(overrides_json: str | None = None) -> dict[str, Any]:
             raise ValueError(f"Rule {code}.enabled must be boolean")
         if "severity" in override and override["severity"] not in {"error", "warning"}:
             raise ValueError(f"Rule {code}.severity must be 'error' or 'warning'")
+        if code in PROTECTED_RULE_CODES and override.get("enabled") is False:
+            raise ValueError(f"Rule {code} is protected and cannot be disabled")
+        if code in PROTECTED_RULE_CODES and override.get("severity") == "warning":
+            raise ValueError(f"Rule {code} is protected and cannot be demoted to warning")
         normalized[code] = dict(override)
 
     rules = []
@@ -118,6 +130,7 @@ def get_rule_configuration(overrides_json: str | None = None) -> dict[str, Any]:
             "category": metadata["category"],
             "rule_version": DIAGNOSTIC_CATALOG_VERSION,
             "enabled": override.get("enabled", True),
+            "can_disable": code not in PROTECTED_RULE_CODES,
             "severity_override": override.get("severity"),
         })
     return {
