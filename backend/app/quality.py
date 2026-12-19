@@ -40,6 +40,55 @@ VALIDATION_RULE_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
+# Platform-owned explainability metadata; these are not official HL7 rule identifiers.
+DIAGNOSTIC_CATALOG_VERSION = "1.0.0"
+DIAGNOSTIC_CATALOG: dict[str, dict[str, str]] = {
+    "unsupported-resource": {"rule_id": "FHIRQ-001", "category": "core", "explanation": "Unsupported resourceType for this platform.", "remediation": "Submit Patient, Observation, or Encounter, or extend the supported resource policy."},
+    "missing-required-data": {"rule_id": "FHIRQ-002", "category": "core", "explanation": "A recommended field used by the completeness score is absent.", "remediation": "Populate the field when available; this is advisory in the current implementation."},
+    "invalid-gender": {"rule_id": "FHIRQ-003", "category": "core", "explanation": "Patient.gender is outside the locally supported code set.", "remediation": "Use male, female, other, or unknown when appropriate."},
+    "invalid-observation-status": {"rule_id": "FHIRQ-004", "category": "core", "explanation": "Observation.status is outside the locally supported code set.", "remediation": "Check the source status against the supported FHIR R4 status codes."},
+    "invalid-encounter-status": {"rule_id": "FHIRQ-005", "category": "core", "explanation": "Encounter.status is outside the locally supported code set.", "remediation": "Check the source status against the supported FHIR R4 status codes."},
+    "invalid-reference": {"rule_id": "FHIRQ-006", "category": "references", "explanation": "subject is not shaped as an object containing a reference string.", "remediation": "Provide a subject Reference-like object with a reference string."},
+    "invalid-local-reference": {"rule_id": "FHIRQ-007", "category": "references", "explanation": "A local subject reference is not in ResourceType/id form.", "remediation": "Correct the local reference or use an external reference only with an appropriate resolver."},
+    "unsupported-reference-target": {"rule_id": "FHIRQ-008", "category": "references", "explanation": "The local reference targets a resource type unsupported by this platform.", "remediation": "Use a supported target or extend the resolver policy."},
+    "disallowed-reference-target": {"rule_id": "FHIRQ-009", "category": "references", "explanation": "The subject reference target is disallowed by the local subject policy.", "remediation": "Observation.subject and Encounter.subject should reference Patient under the current policy."},
+    "unresolved-reference": {"rule_id": "FHIRQ-010", "category": "references", "explanation": "The local subject reference does not match an available resource.", "remediation": "Check the target type and id, then include or ingest the referenced resource."},
+    "invalid-period": {"rule_id": "FHIRQ-011", "category": "semantics", "explanation": "A period value is not represented as an object.", "remediation": "Represent the period as an object with optional start and end values."},
+    "invalid-period-start": {"rule_id": "FHIRQ-012", "category": "semantics", "explanation": "The period start is not a supported ISO-8601 date/time.", "remediation": "Correct the start value."},
+    "invalid-period-end": {"rule_id": "FHIRQ-013", "category": "semantics", "explanation": "The period end is not a supported ISO-8601 date/time.", "remediation": "Correct the end value."},
+    "period-end-before-start": {"rule_id": "FHIRQ-014", "category": "semantics", "explanation": "The period end is earlier than its start.", "remediation": "Review source timestamps and correct chronology; the platform does not alter dates."},
+    "incomparable-period-timezones": {"rule_id": "FHIRQ-015", "category": "semantics", "explanation": "The period endpoints use incomparable timezone representations.", "remediation": "Provide comparable timezone-aware values or consistent date-only values."},
+    "invalid-patient-birthdate": {"rule_id": "FHIRQ-016", "category": "semantics", "explanation": "Patient.birthDate is not a valid YYYY-MM-DD calendar date.", "remediation": "Provide a valid date in YYYY-MM-DD format, or omit it if unavailable."},
+    "future-patient-birthdate": {"rule_id": "FHIRQ-017", "category": "semantics", "explanation": "Patient.birthDate is later than the current date.", "remediation": "Verify and correct the source date if erroneous."},
+    "observation-value-absent-reason-conflict": {"rule_id": "FHIRQ-018", "category": "semantics", "explanation": "Observation contains both dataAbsentReason and value[x].", "remediation": "Retain the value or dataAbsentReason as appropriate, not both."},
+    "invalid-observation-quantity": {"rule_id": "FHIRQ-019", "category": "semantics", "explanation": "Observation.valueQuantity is not an object.", "remediation": "Represent valueQuantity as a Quantity object."},
+    "non-numeric-observation-quantity": {"rule_id": "FHIRQ-020", "category": "semantics", "explanation": "Observation.valueQuantity.value is not a JSON number.", "remediation": "Provide a numeric JSON value rather than text."},
+    "quantity-code-without-system": {"rule_id": "FHIRQ-021", "category": "semantics", "explanation": "A Quantity unit code is present without a coding system.", "remediation": "Provide the relevant unit system URI with the code."},
+    "incomplete-observation-coding": {"rule_id": "FHIRQ-022", "category": "terminology", "explanation": "An Observation coding is missing system or code.", "remediation": "Provide both when known; incomplete codings cannot be checked locally."},
+    "unknown-observation-code": {"rule_id": "FHIRQ-023", "category": "terminology", "explanation": "The code is not in this platform's limited registry; this is not a validity conclusion.", "remediation": "Verify against the authoritative terminology source; extend the local registry only after review."},
+    "unknown-observation-code-system": {"rule_id": "FHIRQ-024", "category": "terminology", "explanation": "The coding system is not covered by the local registry.", "remediation": "Verify the system URI and consult its authoritative terminology service."},
+    "observation-code-unit-mismatch": {"rule_id": "FHIRQ-025", "category": "terminology", "explanation": "The registered Observation code expects a different UCUM unit.", "remediation": "Review the source code and unit together; the platform does not convert values."},
+    "invalid-bundle": {"rule_id": "FHIRQ-026", "category": "bundle", "explanation": "The payload is not a FHIR Bundle object.", "remediation": "Submit a JSON object with resourceType set to Bundle."},
+    "unsupported-bundle-type": {"rule_id": "FHIRQ-027", "category": "bundle", "explanation": "Only collection Bundles are supported.", "remediation": "Use Bundle.type=collection; transaction and batch semantics are not implemented."},
+    "empty-bundle": {"rule_id": "FHIRQ-028", "category": "bundle", "explanation": "The Bundle has no non-empty entry array.", "remediation": "Provide at least one Bundle.entry containing a resource."},
+    "invalid-bundle-entry": {"rule_id": "FHIRQ-029", "category": "bundle", "explanation": "A Bundle.entry does not contain a resource object.", "remediation": "Add a resource object or remove the malformed entry."},
+    "missing-resource-id": {"rule_id": "FHIRQ-030", "category": "bundle", "explanation": "A bundled resource has no non-empty id.", "remediation": "Provide a unique, non-empty resource id."},
+    "finished-encounter-without-end": {"rule_id": "FHIRQ-032", "category": "semantics", "explanation": "Encounter.status is finished but Encounter.period.end is absent.", "remediation": "Confirm whether the end time is known and populate it when supported by the source record."},
+    "duplicate-bundle-resource-id": {"rule_id": "FHIRQ-031", "category": "bundle", "explanation": "A resource id occurs more than once in the Bundle.", "remediation": "Assign distinct resource ids and update references as needed."},
+}
+
+
+def _enrich_issues(issues: list[dict[str, Any]], profile_info: dict[str, Any]) -> list[dict[str, Any]]:
+    """Attach rule metadata while preserving all legacy diagnostic fields."""
+    enriched = []
+    for issue in issues:
+        metadata = DIAGNOSTIC_CATALOG.get(issue.get("code"))
+        if metadata is None:
+            raise ValueError(f"Diagnostic code is missing catalog metadata: {issue.get('code')}")
+        enriched.append({**issue, **metadata, "severity": issue["severity"], "rule_version": DIAGNOSTIC_CATALOG_VERSION, "profile_name": profile_info["name"], "profile_version": profile_info["version"]})
+    return enriched
+
+
 def get_validation_profile(name: str) -> dict[str, Any]:
     """Return a defensive profile description or raise ValueError for unknown names."""
     profile = VALIDATION_RULE_PROFILES.get(name)
@@ -260,7 +309,7 @@ def validate_resource(
     if kind not in SUPPORTED_TYPES:
         issues.append({"severity": "error", "code": "unsupported-resource",
                        "message": "resourceType must be Patient, Observation, or Encounter"})
-        return {"valid": False, "score": 0, "issues": issues,
+        return {"valid": False, "score": 0, "issues": _enrich_issues(issues, profile_info),
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -329,7 +378,7 @@ def validate_resource(
         consistency = 80
     score = max(0, round(completeness * 0.3 + validity * 0.5 + consistency * 0.2)
                 - warnings * 2)
-    return {"valid": errors == 0, "score": score, "issues": issues,
+    return {"valid": errors == 0, "score": score, "issues": _enrich_issues(issues, profile_info),
             "dimensions": {"completeness": completeness, "validity": validity,
                            "consistency": consistency, "uniqueness": 100},
             "profile": profile_info}
@@ -345,14 +394,14 @@ def validate_bundle(
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         issue = {"severity": "error", "code": "invalid-bundle",
                  "message": "Payload resourceType must be Bundle"}
-        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
     if bundle.get("type") != "collection":
         issue = {"severity": "error", "code": "unsupported-bundle-type",
                  "message": "Only Bundle.type=collection is supported; transaction and batch semantics are not implemented"}
-        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -410,6 +459,7 @@ def validate_bundle(
                 result["valid"] = False
                 result["dimensions"]["validity"] = max(0, result["dimensions"]["validity"] - 25)
                 result["score"] = max(0, result["score"] - 12)
+        result["issues"] = _enrich_issues(result["issues"], profile_info)
         entry_result = {"index": index, "resourceType": entry["resourceType"],
                         "id": entry["id"], **result}
         entry_results.append(entry_result)

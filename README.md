@@ -70,3 +70,8 @@ See [terminology validation](docs/terminology-validation.md) for registry struct
 Validation and ingestion endpoints now accept an optional `profile` query parameter: `default` (backward-compatible full starter checks), `structural`, `semantic`, or `terminology`. Every result reports the selected profile name, version, description, and enabled categories; collection Bundle entries report it too. Unknown profiles return HTTP 400. Existing behavior remains unchanged when the parameter is omitted.
 
 See [validation rule profiles](docs/validation-profiles.md) for the profile catalog, API examples, versioning approach, tests, and limitations.
+
+
+## Version 0.8 — validation explainability
+
+Validation issues retain their existing fields and now include stable platform rule IDs, categories, diagnostic-catalog versions, plain-language explanations, and advisory remediation guidance. The same metadata is returned for standalone and Bundle validation diagnostics. See [validation explainability and audit metadata](docs/validation-explainability.md). These are local platform identifiers, not official HL7 rules or a regulatory audit trail.
