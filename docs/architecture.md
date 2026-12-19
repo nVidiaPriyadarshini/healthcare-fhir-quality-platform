@@ -302,3 +302,11 @@ The dashboard currently fetches metrics and resource inventory when the React co
 - [FHIR data dictionary and schema reference](data-dictionary.md) — resource field descriptions, sample payloads, current validation behavior, persistence columns, and known schema limitations.
 - [Setup and runbook](setup.md)
 - [Project README](../README.md)
+
+## Version 0.2 increment — Observation semantic-quality rule
+
+Version 0.2 extends the existing Python quality engine with a configured code-to-unit consistency check for LOINC heart rate (8867-4) and UCUM /min. It runs inside the existing validate_resource() flow; API routes, response envelope, SQLAlchemy persistence, frontend, and deployment architecture remain unchanged.
+
+A mismatch produces an advisory warning (observation-code-unit-mismatch) and lowers the consistency dimension to 80. It does not make the resource invalid by itself and does not transform submitted data. The registry is deliberately narrow; it is not a terminology service or general clinical validation capability.
+
+See [Observation semantic rule](observation-semantic-rule.md) for behavior, fixtures, tests, and limitations.
