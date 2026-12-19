@@ -114,12 +114,15 @@ def validate_resource(
         issues.append({"severity": "error", "code": "invalid-reference",
                        "message": "subject must contain a reference string"})
 
-    if available_references is not None:\n        issues.extend(_reference_issues(resource, available_references))\n\n    errors = sum(issue["severity"] == "error" for issue in issues)
+    if available_references is not None:
+        issues.extend(_reference_issues(resource, available_references))
+
+    errors = sum(issue["severity"] == "error" for issue in issues)
     warnings = sum(issue["severity"] == "warning" for issue in issues)
     completeness = round(100 * (len(required) - len(missing)) / len(required))
     validity = max(0, 100 - errors * 25)
     consistency = 100
-    if any(issue["code"] == "invalid-reference" for issue in issues):
+    if any(issue["code"] in {"invalid-reference", "invalid-local-reference", "unsupported-reference-target", "unresolved-reference"} for issue in issues):
         consistency = 50
     elif any(issue["code"] == "observation-code-unit-mismatch" for issue in issues):
         consistency = 80
