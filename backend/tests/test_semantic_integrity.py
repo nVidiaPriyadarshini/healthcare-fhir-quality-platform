@@ -107,3 +107,9 @@ def test_patient_birthdate_must_be_valid_calendar_date():
     result = validate_resource({**patient(), "birthDate": "2026-02-30"})
     assert result["valid"] is False
     assert any(issue["code"] == "invalid-patient-birthdate" for issue in result["issues"])
+
+
+def test_patient_birthdate_requires_extended_yyyy_mm_dd_format():
+    result = validate_resource({**patient(), "birthDate": "20260101"})
+    assert result["valid"] is False
+    assert any(issue["code"] == "invalid-patient-birthdate" for issue in result["issues"])
