@@ -15,12 +15,12 @@ docker compose up --build
 ```
 Dashboard: http://localhost:5173 · API: http://localhost:8000 · Swagger: http://localhost:8000/docs
 
-Set `POSTGRES_PASSWORD` in your environment before using any shared deployment. The default is only for local development.
+Set POSTGRES_PASSWORD in your environment before using any shared deployment. The default is only for local development.
 
 ## Deploy on Render
-A Render Blueprint is included in `render.yaml`. See [Render deployment guide](docs/deployment-render.md) for the one-time setup, environment variables, health checks, and free-tier caveats.
+A Render Blueprint is included in render.yaml. See [Render deployment guide](docs/deployment-render.md) for setup, environment variables, health checks, and free-tier caveats.
 
-The default portfolio blueprint uses a free API service with SQLite fallback and a free static frontend. **SQLite storage on a free Render web service is ephemeral** and can be lost on restart, sleep, or redeploy. Render's free Postgres currently expires after 30 days; use a paid database for durable data, or treat the deployed instance as a disposable demo. Do not upload PHI or real patient records.
+The default portfolio blueprint uses a free API service with SQLite fallback and a free static frontend. SQLite storage on a free Render web service is ephemeral and can be lost on restart, sleep, or redeploy. Do not upload PHI or real patient records.
 
 ## Tests
 ```bash
@@ -28,9 +28,18 @@ cd backend && pip install -r requirements.txt && pytest -q
 cd ../frontend && npm install && npm run build
 ```
 
-## Synthetic examples
-FHIR Patient, Observation and Encounter examples are in `backend/sample-data/`. Submit them to `POST /api/v1/resources`; validate without persistence using `POST /api/v1/validate`.
+## Version 0.2 — targeted Observation semantic-quality rule
+The quality engine includes a small explicit code-to-unit rule registry. For configured LOINC heart-rate code 8867-4, it checks that valueQuantity.system is the UCUM system and valueQuantity.code is /min. A mismatch is an advisory warning, reduces the consistency dimension, and does not automatically reject, convert, or modify the submitted resource.
 
-See [setup documentation](docs/setup.md), [architecture](docs/architecture.md), and the [FHIR data dictionary](docs/data-dictionary.md). Machine-readable starter schemas for Patient, Observation and Encounter are in [`schemas/fhir-r4/`](schemas/fhir-r4/).
+- Positive synthetic example: backend/sample-data/observation.json
+- Negative synthetic example: backend/sample-data/observation-unit-mismatch.json
+- Rule details: [Observation semantic rule](docs/observation-semantic-rule.md)
+
+This is a narrow starter rule—not general terminology validation, clinical plausibility checking, or complete FHIR R4/profile conformance.
+
+## Synthetic examples
+FHIR Patient, Observation and Encounter examples are in backend/sample-data/. Submit valid examples to POST /api/v1/resources; validate without persistence using POST /api/v1/validate. The negative unit-mismatch example is intended for validation demonstrations and should return a warning.
+
+See [setup documentation](docs/setup.md), [architecture](docs/architecture.md), and the [FHIR data dictionary](docs/data-dictionary.md). Starter schemas for Patient, Observation and Encounter are in schemas/fhir-r4/.
 
 **Safety and scope:** all included records are fictional. Do not use real patient data. The starter rules are not a complete HL7 FHIR R4/profile conformance validator or a certified clinical system.
