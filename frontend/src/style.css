@@ -16,3 +16,5 @@
 .regression-results p{font-size:11px;line-height:1.5;color:#637487;margin:7px 0}
 @media(max-width:760px){.governance-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:440px){.governance-summary{grid-template-columns:1fr}}
+
+.synthetic-notice{margin:14px 0 18px;padding:14px 16px;border:1px solid #dce8f1;border-left:4px solid #5685aa;border-radius:8px;background:#f5f9fc;color:#52677a;font-size:11px;line-height:1.55}.synthetic-notice strong{display:block;color:#2d5879;font-size:12px;margin-bottom:5px}.synthetic-notice p{margin:5px 0}.synthetic-notice ul{margin:8px 0;padding-left:20px}.synthetic-notice li{margin:4px 0}.synthetic-notice b{color:#344e65}

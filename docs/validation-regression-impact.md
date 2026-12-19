@@ -19,7 +19,8 @@ The report includes:
 The React dashboard includes:
 - a read-only view of effective rule configuration and catalogue versions from v1.1;
 - a regression-suite action using the currently selected baseline and comparison profiles;
-- a summary of introduced/resolved errors, validity flips and average score delta.
+- a summary of introduced/resolved errors, validity flips and average score delta;
+- a visible **Synthetic regression scenarios** notice listing the four built-in fictional cases and identifying intentionally invalid examples (including the future-dated Patient) as demonstrations, not live patient-data findings.
 
 The dashboard does not edit deployment configuration. Rule overrides remain managed through the trusted backend `FHIR_RULE_OVERRIDES` environment variable.
 
