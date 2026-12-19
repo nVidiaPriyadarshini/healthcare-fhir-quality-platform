@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from .db import Base, engine, get_db
 from .models import ResourceRecord, ValidationRun
 from .quality import compare_validation_profiles, get_rule_configuration, get_validation_profile, validate_bundle, validate_resource
+from .regression import run_validation_regression
+from .regression_corpus import REGRESSION_CORPUS, REGRESSION_CORPUS_VERSION
 
 
 @asynccontextmanager
@@ -38,6 +40,37 @@ def list_validation_rules():
         return get_rule_configuration()
     except ValueError as exc:
         raise HTTPException(500, detail=f"Invalid FHIR_RULE_OVERRIDES configuration: {exc}")
+
+
+@app.get("/api/v1/regression/corpus")
+def regression_corpus_info():
+    """Describe the built-in synthetic regression corpus without exposing PHI."""
+    return {
+        "corpus_version": REGRESSION_CORPUS_VERSION,
+        "resource_count": len(REGRESSION_CORPUS),
+        "resources": [
+            {"resourceType": item.get("resourceType"), "id": item.get("id")}
+            for item in REGRESSION_CORPUS
+        ],
+    }
+
+
+@app.post("/api/v1/regression")
+def validation_regression(
+    payload: dict | None = None,
+    baseline_profile: str = "structural",
+    comparison_profile: str = "default",
+):
+    """Compare validation profile behaviour over the built-in or supplied synthetic corpus."""
+    try:
+        get_validation_profile(baseline_profile)
+        get_validation_profile(comparison_profile)
+        resources = payload.get("resources") if isinstance(payload, dict) and payload else None
+        if isinstance(payload, dict) and payload and "resources" not in payload:
+            raise ValueError("Request body must contain a resources array, or be empty to use the built-in corpus")
+        return run_validation_regression(baseline_profile, comparison_profile, resources)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.get("/health")
