@@ -35,7 +35,7 @@ Both settings can be combined:
 }
 ```
 
-Only known diagnostic codes are accepted. `enabled` must be a JSON boolean. `severity` may be `warning` or `error`. Unknown codes, malformed JSON, unsupported keys, and invalid values are rejected rather than silently ignored. An invalid deployment override causes validation to fail visibly and the governance endpoint to return HTTP 500.
+Only known diagnostic codes are accepted. `enabled` must be a JSON boolean. `severity` may be `warning` or `error`. Unknown codes, malformed JSON, unsupported keys, and invalid values are rejected rather than silently ignored. Core resource/reference and Bundle-integrity rules are protected: they cannot be disabled or demoted to warnings. The catalogue exposes `can_disable` so clients can distinguish protected rules. An invalid deployment override causes validation to fail visibly and the governance endpoint to return HTTP 500.
 
 ## Runtime behaviour
 
@@ -44,6 +44,7 @@ Only known diagnostic codes are accepted. `enabled` must be a JSON boolean. `sev
 - The existing named validation profiles still determine which rule categories are evaluated. An override does not cause a rule outside the selected profile to run.
 - With no override configured, all existing rules retain their previous enabled state and severity.
 - The API is read-only; changes are made through trusted deployment configuration and a deployment/restart, not through an unauthenticated mutation endpoint.
+- Core resource/reference and Bundle-integrity rules cannot be disabled or demoted to warnings; this prevents configuration from bypassing essential processing invariants.
 
 ## Versioning and governance boundaries
 
