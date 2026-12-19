@@ -207,3 +207,38 @@ def test_validate_endpoint_rejects_unknown_profile(client):
         "gender": "unknown",
     })
     assert response.status_code == 400
+
+def test_compare_profiles_endpoint_returns_diagnostic_and_score_differences(client):
+    payload = {
+        "resourceType": "Patient", "id": "api-comparison-patient",
+        "name": [{"family": "Synthetic"}], "gender": "unknown",
+        "birthDate": "2099-01-01",
+    }
+    response = client.post(
+        "/api/v1/compare-profiles?baseline_profile=structural&comparison_profile=default",
+        json=payload,
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["baseline"]["profile"]["name"] == "structural"
+    assert result["comparison"]["profile"]["name"] == "default"
+    assert any(issue["code"] == "future-patient-birthdate"
+               for issue in result["diagnostic_changes"]["added"])
+    assert result["score_comparison"]["delta"] == (
+        result["comparison"]["score"] - result["baseline"]["score"]
+    )
+
+
+def test_compare_profiles_endpoint_rejects_unknown_or_identical_profiles(client):
+    payload = {"resourceType": "Patient", "gender": "unknown"}
+    unknown = client.post(
+        "/api/v1/compare-profiles?baseline_profile=unknown&comparison_profile=default",
+        json=payload,
+    )
+    identical = client.post(
+        "/api/v1/compare-profiles?baseline_profile=default&comparison_profile=default",
+        json=payload,
+    )
+    assert unknown.status_code == 400
+    assert identical.status_code == 400
+
