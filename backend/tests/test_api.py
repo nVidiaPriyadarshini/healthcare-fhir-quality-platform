@@ -78,9 +78,6 @@ def test_ingest_accepts_observation_after_referenced_patient(client):
     assert response.status_code == 201
 
 
-from app.quality import validate_bundle
-
-
 def test_validate_bundle_endpoint_resolves_forward_reference(client):
     payload = {
         "resourceType": "Bundle", "type": "collection",
@@ -150,7 +147,10 @@ def test_bundle_ingestion_rejects_ids_already_in_database(client):
     patient = {"resourceType": "Patient", "id": "bundle-existing-patient",
                "name": [{"family": "Synthetic"}], "gender": "unknown"}
     assert client.post("/api/v1/resources", json=patient).status_code == 201
-    response = client.post("/api/v1/bundles", json=collection(patient))
+    response = client.post("/api/v1/bundles", json={
+        "resourceType": "Bundle", "type": "collection",
+        "entry": [{"resource": patient}],
+    })
     assert response.status_code == 409
 
 
