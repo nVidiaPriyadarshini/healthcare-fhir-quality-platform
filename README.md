@@ -75,3 +75,10 @@ See [validation rule profiles](docs/validation-profiles.md) for the profile cata
 ## Version 0.8 — validation explainability
 
 Validation issues retain their existing fields and now include stable platform rule IDs, categories, diagnostic-catalog versions, plain-language explanations, and advisory remediation guidance. The same metadata is returned for standalone and Bundle validation diagnostics. See [validation explainability and audit metadata](docs/validation-explainability.md). These are local platform identifiers, not official HL7 rules or a regulatory audit trail.
+
+## Version 0.9 — validation profile comparison
+
+The read-only `POST /api/v1/compare-profiles` endpoint evaluates the same resource under two named profiles and reports shared, added, and removed diagnostics, overall and per-dimension score deltas, and validity changes. Defaults compare `structural` with `default`. Comparison results include the full profile metadata and explainability fields from v0.8. This is a rule-selection comparison, not a clinical risk estimate; it does not persist resources or validation history.
+
+See [validation profile comparison](docs/validation-profile-comparison.md) for the API contract, example, tests, and limitations.
+
