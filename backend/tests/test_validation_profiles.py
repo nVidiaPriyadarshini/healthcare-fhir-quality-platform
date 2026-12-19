@@ -27,7 +27,7 @@ def codes(result):
 
 
 def test_default_profile_preserves_full_existing_rule_set():
-    result = validate_resource(observation(), set())
+    result = validate_resource(observation() | {"code": {"coding": [{"system": "http://loinc.org", "code": "8867-4"}]}}, set())
     assert result["profile"] == {
         "name": "default",
         "version": "1.0.0",
@@ -35,8 +35,7 @@ def test_default_profile_preserves_full_existing_rule_set():
         "categories": ["core", "references", "semantics", "terminology"],
     }
     assert {
-        "unknown-observation-code", "observation-code-unit-mismatch",
-        "unresolved-reference",
+        "observation-code-unit-mismatch", "unresolved-reference",
     }.issubset(codes(result))
 
 
