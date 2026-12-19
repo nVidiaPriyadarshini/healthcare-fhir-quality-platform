@@ -242,3 +242,25 @@ def test_compare_profiles_endpoint_rejects_unknown_or_identical_profiles(client)
     assert unknown.status_code == 400
     assert identical.status_code == 400
 
+
+
+def test_rule_governance_endpoint_exposes_versioned_effective_rules(client, monkeypatch):
+    monkeypatch.setenv(
+        "FHIR_RULE_OVERRIDES",
+        '{"future-patient-birthdate":{"enabled":false}}',
+    )
+    response = client.get("/api/v1/rules")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["configuration_version"] == "1.0.0"
+    assert result["catalog_version"] == "1.0.0"
+    rule = next(item for item in result["rules"]
+                if item["code"] == "future-patient-birthdate")
+    assert rule["enabled"] is False
+
+
+def test_rule_governance_endpoint_reports_invalid_operator_configuration(client, monkeypatch):
+    monkeypatch.setenv("FHIR_RULE_OVERRIDES", "not-json")
+    response = client.get("/api/v1/rules")
+    assert response.status_code == 500
+    assert "FHIR_RULE_OVERRIDES" in response.json()["detail"]

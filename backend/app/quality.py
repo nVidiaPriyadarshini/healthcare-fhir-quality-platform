@@ -1,4 +1,6 @@
 from datetime import date, datetime
+import json
+import os
 from typing import Any
 
 SUPPORTED_TYPES = {"Patient", "Observation", "Encounter"}
@@ -76,6 +78,84 @@ DIAGNOSTIC_CATALOG: dict[str, dict[str, str]] = {
     "finished-encounter-without-end": {"rule_id": "FHIRQ-032", "category": "semantics", "explanation": "Encounter.status is finished but Encounter.period.end is absent.", "remediation": "Confirm whether the end time is known and populate it when supported by the source record."},
     "duplicate-bundle-resource-id": {"rule_id": "FHIRQ-031", "category": "bundle", "explanation": "A resource id occurs more than once in the Bundle.", "remediation": "Assign distinct resource ids and update references as needed."},
 }
+
+# Operator-controlled overrides are supplied as trusted deployment configuration.
+# Example: {"future-patient-birthdate":{"enabled":false},
+#           "observation-code-unit-mismatch":{"severity":"error"}}
+RULE_CONFIGURATION_VERSION = "1.0.0"
+# Rules that protect core resource and Bundle processing invariants.
+PROTECTED_RULE_CODES = {
+    "unsupported-resource", "invalid-reference", "invalid-local-reference",
+    "unsupported-reference-target", "disallowed-reference-target",
+    "unresolved-reference", "invalid-bundle", "unsupported-bundle-type",
+    "empty-bundle", "invalid-bundle-entry", "missing-resource-id",
+    "duplicate-bundle-resource-id",
+}
+
+
+def get_rule_configuration(overrides_json: str | None = None) -> dict[str, Any]:
+    """Return a validated, versioned view of local rules and operator overrides."""
+    raw = os.getenv("FHIR_RULE_OVERRIDES", "{}") if overrides_json is None else overrides_json
+    try:
+        overrides = json.loads(raw)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("FHIR_RULE_OVERRIDES must be a valid JSON object") from exc
+    if not isinstance(overrides, dict):
+        raise ValueError("FHIR_RULE_OVERRIDES must be a JSON object")
+
+    unknown = sorted(set(overrides) - set(DIAGNOSTIC_CATALOG))
+    if unknown:
+        raise ValueError(f"Unknown rule code(s) in FHIR_RULE_OVERRIDES: {', '.join(unknown)}")
+
+    normalized: dict[str, dict[str, Any]] = {}
+    for code, override in overrides.items():
+        if not isinstance(override, dict) or set(override) - {"enabled", "severity"}:
+            raise ValueError(f"Invalid override for rule: {code}")
+        if "enabled" in override and not isinstance(override["enabled"], bool):
+            raise ValueError(f"Rule {code}.enabled must be boolean")
+        if "severity" in override and override["severity"] not in {"error", "warning"}:
+            raise ValueError(f"Rule {code}.severity must be 'error' or 'warning'")
+        if code in PROTECTED_RULE_CODES and override.get("enabled") is False:
+            raise ValueError(f"Rule {code} is protected and cannot be disabled")
+        if code in PROTECTED_RULE_CODES and override.get("severity") == "warning":
+            raise ValueError(f"Rule {code} is protected and cannot be demoted to warning")
+        normalized[code] = dict(override)
+
+    rules = []
+    for code, metadata in sorted(DIAGNOSTIC_CATALOG.items()):
+        override = normalized.get(code, {})
+        rules.append({
+            "code": code,
+            "rule_id": metadata["rule_id"],
+            "category": metadata["category"],
+            "rule_version": DIAGNOSTIC_CATALOG_VERSION,
+            "enabled": override.get("enabled", True),
+            "can_disable": code not in PROTECTED_RULE_CODES,
+            "severity_override": override.get("severity"),
+        })
+    return {
+        "configuration_version": RULE_CONFIGURATION_VERSION,
+        "catalog_version": DIAGNOSTIC_CATALOG_VERSION,
+        "override_count": len(normalized),
+        "rules": rules,
+    }
+
+
+def _apply_rule_configuration(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Filter disabled diagnostics and apply explicitly configured severity overrides."""
+    configuration = get_rule_configuration()
+    rules = {rule["code"]: rule for rule in configuration["rules"]}
+    configured = []
+    for issue in issues:
+        rule = rules.get(issue.get("code"))
+        if rule is None or not rule["enabled"]:
+            continue
+        updated = dict(issue)
+        if rule["severity_override"] is not None:
+            updated["severity"] = rule["severity_override"]
+        configured.append(updated)
+    return configured
+
 
 
 def _enrich_issues(issues: list[dict[str, Any]], profile_info: dict[str, Any]) -> list[dict[str, Any]]:
@@ -309,6 +389,7 @@ def validate_resource(
     if kind not in SUPPORTED_TYPES:
         issues.append({"severity": "error", "code": "unsupported-resource",
                        "message": "resourceType must be Patient, Observation, or Encounter"})
+        issues = _apply_rule_configuration(issues)
         return {"valid": False, "score": 0, "issues": _enrich_issues(issues, profile_info),
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
@@ -359,6 +440,7 @@ def validate_resource(
     if "references" in enabled and available_references is not None:
         issues.extend(_reference_issues(resource, available_references))
 
+    issues = _apply_rule_configuration(issues)
     errors = sum(issue["severity"] == "error" for issue in issues)
     warnings = sum(issue["severity"] == "warning" for issue in issues)
     completeness = round(100 * (len(required) - len(missing)) / len(required))
@@ -394,14 +476,16 @@ def validate_bundle(
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         issue = {"severity": "error", "code": "invalid-bundle",
                  "message": "Payload resourceType must be Bundle"}
-        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
+        configured_issues = _apply_rule_configuration([issue])
+        return {"valid": False, "score": 0, "issues": _enrich_issues(configured_issues, profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
     if bundle.get("type") != "collection":
         issue = {"severity": "error", "code": "unsupported-bundle-type",
                  "message": "Only Bundle.type=collection is supported; transaction and batch semantics are not implemented"}
-        return {"valid": False, "score": 0, "issues": _enrich_issues([issue], profile_info), "entries": [],
+        configured_issues = _apply_rule_configuration([issue])
+        return {"valid": False, "score": 0, "issues": _enrich_issues(configured_issues, profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -409,7 +493,8 @@ def validate_bundle(
     if not isinstance(raw_entries, list) or not raw_entries:
         issue = {"severity": "error", "code": "empty-bundle",
                  "message": "Bundle.entry must be a non-empty array"}
-        return {"valid": False, "score": 0, "issues": [issue], "entries": [],
+        configured_issues = _apply_rule_configuration([issue])
+        return {"valid": False, "score": 0, "issues": _enrich_issues(configured_issues, profile_info), "entries": [],
                 "dimensions": {"completeness": 0, "validity": 0,
                                "consistency": 0, "uniqueness": 100},
                 "profile": profile_info}
@@ -455,7 +540,8 @@ def validate_bundle(
             if index in duplicate_indexes:
                 result["issues"].append({"severity": "error", "code": "duplicate-bundle-resource-id",
                                          "message": f"Resource id {resource.get('id')} occurs more than once in this Bundle"})
-            if any(issue["severity"] == "error" for issue in result["issues"]):
+        result["issues"] = _apply_rule_configuration(result["issues"])
+        if any(issue["severity"] == "error" for issue in result["issues"]):
                 result["valid"] = False
                 result["dimensions"]["validity"] = max(0, result["dimensions"]["validity"] - 25)
                 result["score"] = max(0, result["score"] - 12)
