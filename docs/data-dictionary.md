@@ -331,3 +331,8 @@ The runtime rule engine includes an explicit starter mapping for LOINC heart rat
 - Negative synthetic fixture: [observation-unit-mismatch.json](../backend/sample-data/observation-unit-mismatch.json).
 
 This is not a general UCUM parser or LOINC terminology validator. It does not convert units, infer clinical plausibility, or replace FHIR profile validation. See [Observation semantic rule](observation-semantic-rule.md).
+
+
+## 4. Version 0.3 — subject reference resolution
+
+For `Observation.subject.reference` and `Encounter.subject.reference`, the API checks local `ResourceType/id` references against the existing resources table. A missing local target produces an `unresolved-reference` error; malformed local references and unsupported target resource types also produce errors. Ingestion rejects these resources with HTTP 422. External HTTP(S) and URN references are not resolved. The check confirms local existence only and does not validate profiles, identity, version, authorization, or clinical appropriateness. See [cross-resource integrity documentation](cross-resource-integrity.md).
