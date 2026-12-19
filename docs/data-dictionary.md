@@ -336,3 +336,17 @@ This is not a general UCUM parser or LOINC terminology validator. It does not co
 ## 4. Version 0.3 — subject reference resolution
 
 For `Observation.subject.reference` and `Encounter.subject.reference`, the API checks local `ResourceType/id` references against the existing resources table. A missing local target produces an `unresolved-reference` error; malformed local references and unsupported target resource types also produce errors. Ingestion rejects these resources with HTTP 422. External HTTP(S) and URN references are not resolved. The check confirms local existence only and does not validate profiles, identity, version, authorization, or clinical appropriateness. See [cross-resource integrity documentation](cross-resource-integrity.md).
+
+
+## 10. Version 0.4 — collection Bundle validation
+
+The backend accepts a FHIR `Bundle` with `type=collection` at two additive endpoints:
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /api/v1/validate-bundle` | Validates each entry against the other resources in the Bundle and persisted resources; records one validation-run row per entry |
+| `POST /api/v1/bundles` | Performs the same validation and persists all resources together only when every entry passes |
+
+Each `entry` must contain a `resource` object with a supported `resourceType` and non-empty `id`. Duplicate IDs within the Bundle and IDs already in the database are rejected. Local `subject.reference` values in `ResourceType/id` form can resolve to resources in the same Bundle regardless of entry order, or to previously ingested resources.
+
+Only `collection` is supported. Transaction and batch semantics, `fullUrl` resolution, URN-to-entry mapping, external reference resolution and general FHIR Reference handling are not implemented. The existing single-resource endpoints remain unchanged. See [Bundle validation guide](bundle-validation.md).
