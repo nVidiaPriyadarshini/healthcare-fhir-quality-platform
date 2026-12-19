@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .db import Base, engine, get_db
 from .models import ResourceRecord, ValidationRun
-from .quality import compare_validation_profiles, get_validation_profile, validate_bundle, validate_resource
+from .quality import compare_validation_profiles, get_rule_configuration, get_validation_profile, validate_bundle, validate_resource
 
 
 @asynccontextmanager
@@ -29,6 +29,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/api/v1/rules")
+def list_validation_rules():
+    """Expose the effective, versioned local rule configuration (read-only)."""
+    try:
+        return get_rule_configuration()
+    except ValueError as exc:
+        raise HTTPException(500, detail=f"Invalid FHIR_RULE_OVERRIDES configuration: {exc}")
 
 
 @app.get("/health")
